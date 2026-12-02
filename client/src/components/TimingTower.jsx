@@ -2,7 +2,7 @@
 // TimingTower.jsx — Advanced F1 Pit Wall Command Center
 // Next-Gen 2026 Formula 1 Live Mission Control Dashboard
 // ============================================================
-import { useState, useEffect, useMemo, useRef, useCallback, memo } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback, useImperativeHandle, memo } from "react";
 import { OFFICIAL_CIRCUIT_PATHS } from "../data/officialCircuitSvgs";
 import { getTeamLogo } from "../data/f1MediaAssets2026";
 import { getCircuitWeather } from "../data/calendar2026";
@@ -279,6 +279,7 @@ function AeroBadge({ mom = "Z-MODE", isDrs = false }) {
 }
 
 function TimingTower({
+  ref,
   selectedCircuit,
   onGoToStrategy,
   controlledLap,
@@ -290,10 +291,7 @@ function TimingTower({
   onMapActiveChange,
   onAdvanceLap,
   onSetLap,
-  triggerOvertakeSignal,
-  userRole = "team",
   playerTeam = "Ferrari",
-  restartSignal = 0,
   drivers: externalDrivers,
   onDriversUpdate,
   plannedStrategies = [],
@@ -613,24 +611,20 @@ function TimingTower({
     }, 4000);
   }, [selectedDriverIdx, drivers, effectiveLap, momBoostActive, isSoundMuted, setOvertakeEvent]);
 
-  // Listen to external overtake triggers from LiveBroadcastGantry
-  useEffect(() => {
-    if (triggerOvertakeSignal > 0) {
-      handleTriggerDuelOvertake();
-    }
-  }, [triggerOvertakeSignal, handleTriggerDuelOvertake]);
-
-  // ── Session Restart Handler (triggered by Cockpit Restart/Switch Menu) ──
-  useEffect(() => {
-    if (restartSignal > 0) {
+  // Session Restart Handler (invoked imperatively from Cockpit Restart/Switch Menu)
+  const handleResetTowerSession = useCallback(
+    (nextCircuitId, nextGpName) => {
+      const targetCid = nextCircuitId || activeCircuitId;
+      const targetGp = nextGpName || gpName;
       setCurrentLap(1);
-      setDrivers(resetGridEntries(buildTimingTowerGridForCircuit(activeCircuitId, 1), { includeSectorReset: true }));
+      setDrivers(resetGridEntries(buildTimingTowerGridForCircuit(targetCid, 1), { includeSectorReset: true }));
       setSelectedDriverIdx(0);
       setSessionFlag("GREEN");
-      setOvertakeEvent(`🏁 RACE RESET TO LAP 1: Starting grid reset for ${gpName}. Fresh tires fitted!`);
+      setOvertakeEvent(`🏁 RACE RESET TO LAP 1: Starting grid reset for ${targetGp}. Fresh tires fitted!`);
       setRadioMsg("Green flag, race start! Warmup tires cleanly into Turn 1.");
-    }
-  }, [restartSignal, activeCircuitId, gpName, setOvertakeEvent, setSessionFlag]);
+    },
+    [activeCircuitId, gpName, setOvertakeEvent, setSessionFlag]
+  );
 
   // ── Tactical Pit Stop Execution Triggered from PitWallStrategyDeck ──
   const handleExecutePitStop = ({ driverCode, targetCompound }) => {
@@ -750,13 +744,14 @@ function TimingTower({
   }, [driverPlans, plannedStrategies, onCompletePlanStop, isSoundMuted]);
 
   // Dynamic Lap Progression: replays real OpenF1 FIA data in Historical mode, or steps clean physics simulation
-  useEffect(() => {
-    if (controlledLap && controlledLap !== currentLap) {
-      setCurrentLap(controlledLap);
+  const runLapSimulation = useCallback(
+    (targetLap) => {
+      if (!targetLap) return;
+      setCurrentLap(targetLap);
 
       // Historical OpenF1 replay mode
       if (telemetrySource === "openf1" && openF1Dataset?.framesByLap) {
-        const clampedLap = Math.min(Math.max(1, controlledLap), openF1Dataset.maxLaps || maxLaps);
+        const clampedLap = Math.min(Math.max(1, targetLap), openF1Dataset.maxLaps || maxLaps);
         const frame = openF1Dataset.framesByLap[clampedLap] || openF1Dataset.framesByLap[1];
         if (frame && frame.length > 0) {
           setDrivers(frame);
@@ -765,7 +760,7 @@ function TimingTower({
       }
 
       setDrivers((prevDrivers) => {
-        if (!prevDrivers || prevDrivers.length < 2 || controlledLap <= 1) {
+        if (!prevDrivers || prevDrivers.length < 2 || targetLap <= 1) {
           return buildTimingTowerGridForCircuit(activeCircuitId, 1);
         }
 
@@ -779,13 +774,12 @@ function TimingTower({
 
         const tick = simulateLapTick({
           prevDrivers,
-          lap: controlledLap,
+          lap: targetLap,
           maxLaps,
           poleSec,
           pitLossGreen,
           sessionFlag,
           trackDampness,
-          userRole,
           playerTeam,
           driverPlans: driverPlansRef.current,
           plannedStrategies: plannedStrategiesRef.current,
@@ -818,8 +812,19 @@ function TimingTower({
 
         return tick.drivers;
       });
-    }
-  }, [controlledLap, currentLap, activeCircuitId, pitLossGreen, maxLaps, userRole, playerTeam, sessionFlag, trackDampness, telemetrySource, openF1Dataset, setActivePitEvent, setOvertakeEvent]);
+    },
+    [activeCircuitId, pitLossGreen, maxLaps, playerTeam, sessionFlag, trackDampness, telemetrySource, openF1Dataset, setActivePitEvent, setOvertakeEvent]
+  );
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      triggerDuelOvertake: handleTriggerDuelOvertake,
+      resetTowerSession: handleResetTowerSession,
+      syncLapSimulation: runLapSimulation,
+    }),
+    [handleTriggerDuelOvertake, handleResetTowerSession, runLapSimulation]
+  );
 
   // Pit Wall Operational View: "tower" (Matrix Timing Grid) by default, "lapMatrix" (StatsF1 Tour-par-tour), or "map" (3D Satellite Tracker)
   const [activePitWallTab, setActivePitWallTab] = useState("tower");
@@ -1375,12 +1380,12 @@ function TimingTower({
             currentLap={effectiveLap}
             maxLaps={maxLaps}
             sessionFlag={sessionFlag}
+            trackDampness={trackDampness}
             isAutoSimulating={isAutoSimulating}
             simSpeed={simSpeed}
             onToggleAutoSim={onToggleAutoSim}
             onChangeSimSpeed={onChangeSimSpeed}
             onAdvanceLap={onAdvanceLap}
-            userRole={userRole}
             playerTeam={playerTeam}
           />
         </ComponentErrorBoundary>
@@ -2346,8 +2351,7 @@ function TimingTower({
 
                   // Driver Team Ownership Flag (Row-level Scope)
                   const safePlayerTeam = playerTeam || localStorage.getItem("gp_strategy_team") || "Ferrari";
-                  const isDriverOnPlayerTeam =
-                    userRole === "fia" || isDriverBelongingToTeam(d, safePlayerTeam);
+                  const isDriverOnPlayerTeam = isDriverBelongingToTeam(d, safePlayerTeam);
 
                   // Metallic Position Pill Configuration
                   const posBadgeStyle = d.pos === 1 ? {

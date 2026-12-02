@@ -793,6 +793,7 @@ export default function CircuitSpatialRadar({
   currentLap = 1,
   isAutoSimulating = false,
   sessionFlag = "GREEN",
+  trackDampness = 0,
   onLapComplete,
 }) {
   const hostRef = useRef(null);
@@ -806,6 +807,7 @@ export default function CircuitSpatialRadar({
   const currentLapRef = useRef(currentLap);
   const isAutoSimulatingRef = useRef(isAutoSimulating);
   const sessionFlagRef = useRef(sessionFlag);
+  const trackDampnessRef = useRef(trackDampness);
   const onLapCompleteRef = useRef(onLapComplete);
 
   useEffect(() => {
@@ -816,8 +818,9 @@ export default function CircuitSpatialRadar({
     currentLapRef.current = currentLap;
     isAutoSimulatingRef.current = isAutoSimulating;
     sessionFlagRef.current = sessionFlag;
+    trackDampnessRef.current = trackDampness;
     onLapCompleteRef.current = onLapComplete;
-  }, [drivers, selectedDriverNum, isPlaying, simSpeed, currentLap, isAutoSimulating, sessionFlag, onLapComplete]);
+  }, [drivers, selectedDriverNum, isPlaying, simSpeed, currentLap, isAutoSimulating, sessionFlag, trackDampness, onLapComplete]);
 
   const sceneRefs = useRef({
     scene: null,
@@ -827,6 +830,7 @@ export default function CircuitSpatialRadar({
     lap1StartGroup: null,
     startLightPods: [],
     selectedHalo: null,
+    asphaltMaterial: null,
     pitInfo: null,
     nextLapThreshold: 1.0,
     texturesToDispose: [],
@@ -972,11 +976,22 @@ export default function CircuitSpatialRadar({
       scene.add(makeOffsetEdgeRibbon(trackPoints, 0.54, 0.065, frames, "curb", isNightMode));
       scene.add(makeOffsetEdgeRibbon(trackPoints, -0.54, 0.065, frames, "curb", isNightMode));
 
-      // Main Dark Asphalt Racing Surface
-      const asphalt = makeRibbon(trackPoints, 0.49, isNightMode ? "#151920" : "#1e232b", 0.14, {
-        roughness: 0.66,
-        metalness: 0.06,
-      });
+      // Main Dark Asphalt Racing Surface (responds to trackDampness wet gloss)
+      const initDamp = Number(trackDampnessRef.current || 0);
+      const asphalt = makeRibbon(
+        trackPoints,
+        0.49,
+        initDamp > 60
+          ? isNightMode ? "#0b0f17" : "#101620"
+          : initDamp > 25
+            ? isNightMode ? "#10141b" : "#161b23"
+            : isNightMode ? "#151920" : "#1e232b",
+        0.14,
+        {
+          roughness: initDamp > 60 ? 0.18 : initDamp > 25 ? 0.36 : 0.66,
+          metalness: initDamp > 60 ? 0.42 : initDamp > 25 ? 0.24 : 0.06,
+        }
+      );
       asphalt.castShadow = true;
       asphalt.receiveShadow = true;
       scene.add(asphalt);
@@ -1098,6 +1113,7 @@ export default function CircuitSpatialRadar({
         markers: [],
         lap1StartGroup,
         selectedHalo,
+        asphaltMaterial: asphalt.material,
         pitInfo,
         nextLapThreshold: 1.0,
         texturesToDispose: localTextures,
@@ -1345,6 +1361,8 @@ export default function CircuitSpatialRadar({
           oldSprite.material.dispose();
         }
         if (marker.userData.labelTexture) {
+          const oldTexIdx = texturesToDispose.indexOf(marker.userData.labelTexture);
+          if (oldTexIdx !== -1) texturesToDispose.splice(oldTexIdx, 1);
           marker.userData.labelTexture.dispose();
         }
         const { sprite, texture } = makeBroadcastDriverSprite(updatedDriver, newPos, teamColor, isSelected);
@@ -1355,6 +1373,27 @@ export default function CircuitSpatialRadar({
       }
     });
   }, [drivers, selectedDriverNum, currentLap, isAutoSimulating, isPlaying]);
+
+  // ── Live Track Weather Sheen (updates asphalt roughness & wet specular gloss without rebuilding WebGL) ──
+  useEffect(() => {
+    const mat = sceneRefs.current.asphaltMaterial;
+    if (!mat) return;
+    const damp = Number(trackDampness || 0);
+    if (damp > 60) {
+      mat.color.set(isNightMode ? "#0b0f17" : "#101620");
+      mat.roughness = 0.18;
+      mat.metalness = 0.42;
+    } else if (damp > 25) {
+      mat.color.set(isNightMode ? "#10141b" : "#161b23");
+      mat.roughness = 0.36;
+      mat.metalness = 0.24;
+    } else {
+      mat.color.set(isNightMode ? "#151920" : "#1e232b");
+      mat.roughness = 0.66;
+      mat.metalness = 0.06;
+    }
+    mat.needsUpdate = true;
+  }, [trackDampness, isNightMode]);
 
   if (webglFailed) {
     return (

@@ -16,7 +16,6 @@ const TIRE_SPECS = {
 };
 
 export default function PitWallStrategyDeck({
-  currentRole = "team", // "team" | "fia"
   playerTeam = "Ferrari",
   drivers = [],
   currentLap = 1,
@@ -32,26 +31,21 @@ export default function PitWallStrategyDeck({
     return 22.5;
   }, [activeFlag]);
 
-  // Which driver cards to show:
-  // In team mode: show player's 2 drivers.
-  // In FIA mode: show selector for any of the 22 drivers.
+  // Show the selected constructor's 2 cars
   const teamDrivers = useMemo(() => {
-    if (currentRole === "team") {
-      const p = (playerTeam || "").toLowerCase();
-      const matched = drivers.filter(
-        (d) =>
-          d.team &&
-          (d.team.toLowerCase().includes(p) ||
-            p.includes(d.team.toLowerCase()) ||
-            (p.includes("red") && d.team.toLowerCase().includes("red")) ||
-            (p.includes("audi") && d.team.toLowerCase().includes("sauber")) ||
-            (p.includes("sauber") && d.team.toLowerCase().includes("audi")) ||
-            (p.includes("bulls") && d.team.toLowerCase().includes("bulls")))
-      );
-      return matched.length > 0 ? matched.slice(0, 2) : drivers.slice(0, 2);
-    }
-    return drivers;
-  }, [drivers, playerTeam, currentRole]);
+    const p = (playerTeam || "").toLowerCase();
+    const matched = drivers.filter(
+      (d) =>
+        d.team &&
+        (d.team.toLowerCase().includes(p) ||
+          p.includes(d.team.toLowerCase()) ||
+          (p.includes("red") && d.team.toLowerCase().includes("red")) ||
+          (p.includes("audi") && d.team.toLowerCase().includes("sauber")) ||
+          (p.includes("sauber") && d.team.toLowerCase().includes("audi")) ||
+          (p.includes("bulls") && d.team.toLowerCase().includes("bulls")))
+    );
+    return matched.length > 0 ? matched.slice(0, 2) : drivers.slice(0, 2);
+  }, [drivers, playerTeam]);
 
   // State for chosen compound per driver
   const [selectedCompounds, setSelectedCompounds] = useState({
@@ -61,8 +55,6 @@ export default function PitWallStrategyDeck({
     VER: "H",
     default: "H",
   });
-
-  const [activeFiaDriverIdx, setActiveFiaDriverIdx] = useState(0);
 
   // Helper to calculate where a driver will re-enter
   const calculateReentry = (driver) => {
@@ -141,10 +133,8 @@ export default function PitWallStrategyDeck({
     }
   };
 
-  // Drivers to display in the tactical deck
-  const displayedDrivers = currentRole === "team"
-    ? (teamDrivers.length > 0 ? teamDrivers : drivers.slice(0, 2))
-    : (teamDrivers.length > 0 ? [teamDrivers[activeFiaDriverIdx] || teamDrivers[0]] : []);
+  // Drivers to display in the tactical deck (player constructor's 2 cars)
+  const displayedDrivers = teamDrivers.length > 0 ? teamDrivers : drivers.slice(0, 2);
 
   return (
     <div
@@ -173,46 +163,14 @@ export default function PitWallStrategyDeck({
               </span>
             </div>
             <div style={{ fontSize: "0.70rem", color: "var(--text-secondary)", fontFamily: "'Rajdhani', sans-serif", fontWeight: "600", marginTop: "2px" }}>
-              {currentRole === "team" ? (
-                <span>COMMANDING: <strong style={{ color: "var(--neon-cyan)" }}>{playerTeam.toUpperCase()}</strong> · YOUR 2 CARS ONLY · OPPONENT STRATEGY AI-CONTROLLED</span>
-              ) : (
-                <span>COMMANDING: <strong style={{ color: "var(--neon-green)" }}>FIA GLOBAL OVERSEER</strong> · UNRESTRICTED GRID FORCE-PIT CLEARANCE</span>
-              )}
+              <span>COMMANDING: <strong style={{ color: "var(--neon-cyan)" }}>{playerTeam.toUpperCase()}</strong> · YOUR 2 CARS ONLY · OPPONENT STRATEGY AI-CONTROLLED</span>
             </div>
           </div>
         </div>
-
-        {/* FIA Mode: 22-Driver Dropdown Picker */}
-        {currentRole === "fia" && (
-          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <span style={{ fontSize: "0.66rem", fontFamily: "'Orbitron', monospace", color: "var(--text-dim)" }}>SELECT TARGET CAR:</span>
-            <select
-              value={activeFiaDriverIdx}
-              onChange={(e) => setActiveFiaDriverIdx(Number(e.target.value))}
-              style={{
-                background: "rgba(0,0,0,0.6)",
-                border: "1px solid rgba(255,255,255,0.15)",
-                color: "#ffffff",
-                borderRadius: "6px",
-                padding: "4px 8px",
-                fontFamily: "'Orbitron', monospace",
-                fontSize: "0.72rem",
-                outline: "none",
-                cursor: "pointer",
-              }}
-            >
-              {drivers.map((d, idx) => (
-                <option key={d.code} value={idx}>
-                  P{d.pos} #{d.num} {d.code} ({d.team})
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
       </div>
 
       {/* ── DRIVER TACTICAL CARDS ── */}
-      <div style={{ display: "grid", gridTemplateColumns: currentRole === "team" ? "repeat(auto-fit, minmax(380px, 1fr))" : "1fr", gap: "14px" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", gap: "14px" }}>
         {displayedDrivers.map((driver) => {
           const reentry = calculateReentry(driver);
           const currentTire = driver.tire || "M";

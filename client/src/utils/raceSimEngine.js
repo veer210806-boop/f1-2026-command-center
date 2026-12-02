@@ -276,7 +276,6 @@ export function simulateLapTick({
   pitLossGreen = 21.5,
   sessionFlag = "GREEN",
   trackDampness = 0,
-  userRole = "team",
   playerTeam = "Ferrari",
   driverPlans = {},
   plannedStrategies = [],
@@ -296,7 +295,7 @@ export function simulateLapTick({
   const completedPlanNotifications = [];
 
   let updated = prevDrivers.map((d, dIdx) => {
-    const isPlayerDriver = userRole === "team" && isDriverInTeam?.(d, playerTeam);
+    const isPlayerDriver = isDriverInTeam?.(d, playerTeam);
     const initialGap = +(dIdx * 0.48).toFixed(3);
     let currentGapSec = needsGridGapInit
       ? initialGap

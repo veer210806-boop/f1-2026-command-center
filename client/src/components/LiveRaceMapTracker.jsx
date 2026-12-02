@@ -65,22 +65,29 @@ function buildInitialLeaderboard(inputDrivers) {
   });
 }
 
+const TIRE_RING_COLORS = {
+  S: "#ff3b30",
+  M: "#ffcc00",
+  H: "#ffffff",
+  I: "#39B54A",
+  W: "#00A0DE",
+};
+
 export default function LiveRaceMapTracker({
   selectedCircuit,
   drivers = [],
   currentLap = 1,
   maxLaps = 58,
   sessionFlag = "GREEN",
+  trackDampness,
   isAutoSimulating = false,
   simSpeed: externalSimSpeed = 1,
   onToggleAutoSim,
   onChangeSimSpeed,
   onAdvanceLap,
-  userRole = "team",
   playerTeam = "Ferrari",
 }) {
   const effectiveTeam = playerTeam || localStorage.getItem("gp_strategy_team") || "Ferrari";
-  const effectiveRole = userRole || localStorage.getItem("gp_strategy_role") || "team";
 
   const activeCircuitId = selectedCircuit?.circuit_id || "australia";
   const activeTrackPath = OFFICIAL_CIRCUIT_PATHS[activeCircuitId] || OFFICIAL_CIRCUIT_PATHS.australia;
@@ -125,14 +132,11 @@ export default function LiveRaceMapTracker({
     carSimStateRef.current = leaderboardCars;
   }, [leaderboardCars]);
 
-  // Automatically highlight player's lead car (or race leader when in Admin mode)
+  // Automatically highlight player's lead car
   const highlightedCar = useMemo(() => {
-    if (effectiveRole !== "admin") {
-      const teamCar = leaderboardCars.find((d) => isDriverBelongingToTeam(d, effectiveTeam));
-      if (teamCar) return teamCar;
-    }
-    return leaderboardCars[0] || {};
-  }, [leaderboardCars, effectiveRole, effectiveTeam]);
+    const teamCar = leaderboardCars.find((d) => isDriverBelongingToTeam(d, effectiveTeam));
+    return teamCar || leaderboardCars[0] || {};
+  }, [leaderboardCars, effectiveTeam]);
 
   const highlightedDriverNum = highlightedCar.num || 3;
 
@@ -287,9 +291,10 @@ export default function LiveRaceMapTracker({
             if (throttleBarRef.current) throttleBarRef.current.style.width = `${focusCar.throttle}%`;
             if (brakeBarRef.current) brakeBarRef.current.style.width = `${focusCar.brake}%`;
             if (drsBadgeRef.current) {
-              drsBadgeRef.current.style.background = focusCar.isDrsActive ? "rgba(0, 230, 118, 0.25)" : "rgba(255, 255, 255, 0.05)";
-              drsBadgeRef.current.style.borderColor = focusCar.isDrsActive ? "var(--neon-green)" : "rgba(255, 255, 255, 0.15)";
-              drsBadgeRef.current.style.color = focusCar.isDrsActive ? "var(--neon-green)" : "#666";
+              drsBadgeRef.current.textContent = focusCar.isDrsActive ? "X-MODE" : "Z-MODE";
+              drsBadgeRef.current.style.background = focusCar.isDrsActive ? "rgba(0, 230, 118, 0.25)" : "rgba(0, 210, 190, 0.12)";
+              drsBadgeRef.current.style.borderColor = focusCar.isDrsActive ? "var(--neon-green)" : "rgba(0, 210, 190, 0.35)";
+              drsBadgeRef.current.style.color = focusCar.isDrsActive ? "var(--neon-green)" : "var(--neon-cyan)";
             }
             if (ersBarRef.current) ersBarRef.current.style.width = `${focusCar.soc}%`;
             if (ersTextRef.current) ersTextRef.current.textContent = `${focusCar.soc}%`;
@@ -352,14 +357,15 @@ export default function LiveRaceMapTracker({
 
   // Derived read-only circuit conditions
   const rainPct = Number(weather?.rain_chance ?? 0);
+  const effectiveDampness = trackDampness !== undefined ? Number(trackDampness) : rainPct >= 55 ? 70 : rainPct >= 25 ? 36 : 0;
   const airTempC = weather?.air_temp ?? 21;
   const trackTempC = weather?.track_temp ?? 29;
-  const surfaceText = rainPct >= 55 ? "Wet" : rainPct >= 25 ? "Damp" : "Dry";
-  const precipitationMm = rainPct >= 55 ? `${((rainPct / 100) * 1.8).toFixed(2)} mm` : "0.00 mm";
+  const surfaceText = effectiveDampness >= 60 ? "Wet" : effectiveDampness >= 25 ? "Damp" : "Dry";
+  const precipitationMm = effectiveDampness >= 60 ? `${((Math.max(rainPct, effectiveDampness) / 100) * 1.8).toFixed(2)} mm` : "0.00 mm";
   const rubberText = currentLap < 10 ? "Very Low" : currentLap < 25 ? "Medium" : "High";
   const rubberColor = currentLap < 10 ? "#f43f5e" : currentLap < 25 ? "#f59e0b" : "#00e676";
-  const gripText = rainPct >= 55 ? "Slippery" : currentLap >= 18 ? "High" : "Normal";
-  const gripColor = rainPct >= 55 ? "#f59e0b" : currentLap >= 18 ? "#00e676" : "#38bdf8";
+  const gripText = effectiveDampness >= 60 ? "Slippery" : currentLap >= 18 ? "High" : "Normal";
+  const gripColor = effectiveDampness >= 60 ? "#f59e0b" : currentLap >= 18 ? "#00e676" : "#38bdf8";
 
   return (
     <div
@@ -443,6 +449,7 @@ export default function LiveRaceMapTracker({
             currentLap={currentLap}
             isAutoSimulating={isPlaying}
             sessionFlag={sessionFlag}
+            trackDampness={effectiveDampness}
             onLapComplete={onAdvanceLap}
           />
         </Suspense>
@@ -688,18 +695,19 @@ export default function LiveRaceMapTracker({
               </span>
               <span
                 ref={drsBadgeRef}
+                title="2026 Active Aerodynamics: X-Mode (low drag straight) / Z-Mode (high downforce corner)"
                 style={{
                   fontSize: "0.54rem",
                   fontFamily: "'Orbitron', monospace",
                   fontWeight: "800",
-                  color: "var(--neon-green)",
-                  background: "rgba(0, 204, 68, 0.15)",
-                  border: "1px solid rgba(0, 204, 68, 0.4)",
+                  color: "var(--neon-cyan)",
+                  background: "rgba(0, 210, 190, 0.12)",
+                  border: "1px solid rgba(0, 210, 190, 0.35)",
                   padding: "1px 4px",
                   borderRadius: "3px",
                 }}
               >
-                DRS
+                Z-MODE
               </span>
             </div>
           </div>
@@ -782,7 +790,7 @@ export default function LiveRaceMapTracker({
                   width: "18px",
                   height: "18px",
                   borderRadius: "50%",
-                  border: `2px solid ${highlightedCar.tire === "S" ? "#ff3b30" : highlightedCar.tire === "M" ? "#ffcc00" : "#ffffff"}`,
+                  border: `2px solid ${TIRE_RING_COLORS[highlightedCar.tire] || "#ffffff"}`,
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",

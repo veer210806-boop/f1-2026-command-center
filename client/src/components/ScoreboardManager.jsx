@@ -16,6 +16,8 @@ export default function ScoreboardManager({
   seasonData,
   playerTeam = "Ferrari",
   selectedCircuit,
+  nextUncompletedRound = null,
+  onSimulateNextRound,
   onGoToPitWall,
   onRevertRoundPoints,
   onResetSeasonCampaign,
@@ -160,6 +162,33 @@ export default function ScoreboardManager({
 
         {/* Action Controls */}
         <div role="toolbar" aria-label="Championship actions" style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+          {nextUncompletedRound && onSimulateNextRound && (
+            <button
+              type="button"
+              onClick={() => {
+                f1Audio.playRadioBeep();
+                onSimulateNextRound();
+              }}
+              style={{
+                background: "linear-gradient(135deg, rgba(0, 230, 118, 0.24) 0%, rgba(0, 210, 190, 0.14) 100%)",
+                border: "1px solid rgba(0, 230, 118, 0.55)",
+                color: "var(--neon-green)",
+                padding: "8px 13px",
+                borderRadius: "8px",
+                fontFamily: "'Orbitron', monospace",
+                fontSize: "0.70rem",
+                fontWeight: "900",
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                boxShadow: "0 0 12px rgba(0, 230, 118, 0.2)",
+              }}
+              title={`Simulate & record Round ${nextUncompletedRound.round} (${nextUncompletedRound.grand_prix_name}) into Championship Standings`}
+            >
+              <span>⚡ SIMULATE R{String(nextUncompletedRound.round).padStart(2, "0")}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -561,6 +590,75 @@ export default function ScoreboardManager({
           </div>
         </div>
       </div>
+
+      {/* ── Pre-Season / Round-1 Quick-Start Guide Banner ── */}
+      {totalRoundsCompleted === 0 && (
+        <div
+          style={{
+            background: "linear-gradient(90deg, rgba(0, 210, 190, 0.12) 0%, rgba(255, 215, 0, 0.08) 100%)",
+            border: "1px solid rgba(0, 210, 190, 0.35)",
+            borderRadius: "10px",
+            padding: "12px 16px",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: "12px",
+          }}
+        >
+          <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+            <div style={{ fontFamily: "'Orbitron', monospace", fontSize: "0.76rem", fontWeight: "900", color: "#ffffff", letterSpacing: "0.04em" }}>
+              🏁 SEASON ROUND 1 PENDING · NO POINTS RECORDED YET
+            </div>
+            <div style={{ fontSize: "0.80rem", color: "var(--text-secondary)" }}>
+              Finish a race on the Live Pit Wall to log points automatically, or run a one-click simulation to populate 2026 WDC & WCC standings (Sprint weekends score 8-7-6-5-4-3-2-1).
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            {nextUncompletedRound && onSimulateNextRound && (
+              <button
+                type="button"
+                onClick={() => {
+                  f1Audio.playRadioBeep();
+                  onSimulateNextRound();
+                }}
+                style={{
+                  background: "var(--neon-green)",
+                  border: "none",
+                  color: "#090c14",
+                  padding: "7px 12px",
+                  borderRadius: "7px",
+                  fontFamily: "'Orbitron', monospace",
+                  fontSize: "0.68rem",
+                  fontWeight: "900",
+                  cursor: "pointer",
+                }}
+              >
+                ⚡ SIMULATE ROUND 1 NOW
+              </button>
+            )}
+            {onGoToPitWall && (
+              <button
+                type="button"
+                onClick={onGoToPitWall}
+                style={{
+                  background: "rgba(255, 255, 255, 0.08)",
+                  border: "1px solid rgba(255, 255, 255, 0.25)",
+                  color: "#ffffff",
+                  padding: "7px 12px",
+                  borderRadius: "7px",
+                  fontFamily: "'Orbitron', monospace",
+                  fontSize: "0.68rem",
+                  fontWeight: "800",
+                  cursor: "pointer",
+                }}
+              >
+                🏎 GO TO PIT WALL →
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* ── Sub-Navigation Tabs ── */}
       <div

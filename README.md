@@ -11,7 +11,8 @@ A Formula 1 engineering analytics and pit-wall platform providing live race timi
 * **🧠 Automated Strategy & Bio-Fuel Predictor**: Pre-calculated stint degradation curves, re-entry traffic radar, and automated ECU bio-fuel compliance modeling (100% sustainable blend burn & mandatory 1.0 kg FIA sample margin).
 * **📈 Teammate Telemetry Studio**: Side-by-side speed, throttle, brake, gear, and time-delta comparison across all 11 constructors — supporting both 2026 corner physics models and real OpenF1 fast-lap car data, plus CSV export.
 * **🌤️ Live Circuit Meteorology**: Real-time GPS temperature, humidity, wind, and precipitation feeds from Open-Meteo (`api.open-meteo.com`) for every circuit on the 24-round calendar.
-* **🏆 Championship Standings & Cost Cap Audit**: Official FIA points ledger with reversible round results, CSV standings export, and 2026 $135M cost-cap & ATR testing comparison.
+* **🏆 Championship Standings & Cost Cap Audit**: Official FIA points ledger (`25-18-15` GP + `8-7-6-...-1` Sprint weekends) with one-click round simulation, reversible round results, CSV standings export, and 2026 $135M cost-cap & ATR testing comparison.
+* **⌨️ Pit Wall Keyboard Controls**: Press `Space` on the Live Pit Wall to toggle Play/Pause simulation cleanly, or `Alt + 1..7` to jump across workspace modules.
 * **🔗 Direct URL Routing**: Shareable hash routes (`#/timing?circuit=monaco`, `#/telemetry?circuit=belgium`, `#/strategy`, `#/scoreboard`, etc.) with browser Back/Forward navigation.
 
 ---
@@ -20,19 +21,20 @@ A Formula 1 engineering analytics and pit-wall platform providing live race timi
 
 ```text
 gp-command/
-├── client/                        # React + Vite Frontend
+├── client/                        # Standalone React + Vite Application (deployed to Vercel)
 │   ├── src/
-│   │   ├── components/            # UI Views (TimingTower, TelemetryViewer, 3D Radar, Strategy, Scoreboard)
+│   │   ├── components/            # UI Views & Extracted Modals (TimingTower, TelemetryViewer, 3D Radar,
+│   │   │                          #   CalendarRaceModal, TeamsPaddockDriverModal, ScoreboardManager)
 │   │   ├── data/                  # 2026 Circuits, Constructors, Driver Profiles & Calendar Assets
 │   │   └── utils/
 │   │       ├── raceSimEngine.js       # Deterministic tire deg, fuel mass, and catch-up physics
 │   │       ├── openF1Service.js       # Real FIA replay (OpenF1) & GPS weather (Open-Meteo) client
 │   │       ├── fuelPredictionEngine.js# Automated 2026 sustainable bio-fuel burn calculator
-│   │       ├── scoreboardEngine.js    # FIA Championship points & round reversibility
+│   │       ├── scoreboardEngine.js    # FIA Championship GP + Sprint points, quick-sim & reversibility
 │   │       └── exportUtils.js         # Zero-dependency RFC-4180 CSV export utility
 │   └── tests/
 │       └── engines.test.js        # Native Node unit tests for core simulation & data engines
-└── server/                        # Node.js + Express Backend (optional API + MongoDB persistence)
+└── server/                        # Legacy / Optional Express API (only needed when VITE_API_URL is set)
     ├── src/
     │   ├── models/                # Mongoose schemas
     │   ├── routes/                # REST API endpoints
@@ -47,7 +49,7 @@ gp-command/
 
 ### Prerequisites
 * [Node.js](https://nodejs.org/) (v18 or higher)
-* [MongoDB](https://www.mongodb.com/) *(optional — the client works standalone with live OpenF1/Open-Meteo feeds and local physics fallback)*
+* [MongoDB](https://www.mongodb.com/) *(not required — `client/` runs standalone in the browser with `localStorage` persistence, OpenF1/Open-Meteo live feeds, and local physics simulation; `server/` is strictly optional via `VITE_API_URL`)*
 
 ### 1. Frontend & Unit Tests
 

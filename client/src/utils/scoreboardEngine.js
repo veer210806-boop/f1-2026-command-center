@@ -11,10 +11,19 @@
 // 5. If the user changes team, all season points reset from 0 for Race 1.
 // ============================================================
 
-import { DRIVER_META } from "../data/raceWeekendGrids2026.js";
+import { DRIVER_META, buildTimingTowerGridForCircuit } from "../data/raceWeekendGrids2026.js";
 import { CONSTRUCTORS_2026 } from "../data/constructors2026.js";
 
 export const F1_POINTS_TABLE = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+export const SPRINT_POINTS_TABLE = [8, 7, 6, 5, 4, 3, 2, 1];
+export const SPRINT_CIRCUITS_2026 = new Set([
+  "china",
+  "miami",
+  "canada",
+  "silverstone",
+  "netherlands",
+  "singapore",
+]);
 export const SCOREBOARD_STORAGE_KEY = "gp_scoreboard_season_v1";
 
 /**
@@ -118,9 +127,16 @@ export function findFastestLapDriverCode(drivers = []) {
 }
 
 /**
- * Records the final classification of a completed race into the scoreboard
+ * Records the final classification of a completed race into the scoreboard.
+ * Supports optional Sprint race finishers (top 8 earn 8-7-6-5-4-3-2-1).
  */
-export function recordRaceResultToScoreboard(currentScoreboard, circuit, gridDrivers = [], fastestLapCode = null) {
+export function recordRaceResultToScoreboard(
+  currentScoreboard,
+  circuit,
+  gridDrivers = [],
+  fastestLapCode = null,
+  sprintFinishers = null
+) {
   if (!circuit || !circuit.circuit_id) return currentScoreboard;
 
   const circuitId = circuit.circuit_id;
@@ -128,12 +144,21 @@ export function recordRaceResultToScoreboard(currentScoreboard, circuit, gridDri
   const gpName = circuit.grand_prix_name || "Grand Prix";
   const fastCode = fastestLapCode || findFastestLapDriverCode(gridDrivers);
 
+  const sprintPointsByCode = {};
+  if (Array.isArray(sprintFinishers)) {
+    sprintFinishers.slice(0, SPRINT_POINTS_TABLE.length).forEach((entry, idx) => {
+      const code = typeof entry === "string" ? entry : entry?.code;
+      if (code) sprintPointsByCode[code] = SPRINT_POINTS_TABLE[idx];
+    });
+  }
+
   // Map drivers to official F1 classification & points
   const classifiedDrivers = gridDrivers.map((d, idx) => {
     const pos = idx + 1;
     const basePts = pos <= 10 ? F1_POINTS_TABLE[pos - 1] : 0;
     const isFastestLap = d.code === fastCode && pos <= 10;
-    const totalPts = basePts + (isFastestLap ? 1 : 0);
+    const sprintPts = sprintPointsByCode[d.code] || 0;
+    const totalPts = basePts + (isFastestLap ? 1 : 0) + sprintPts;
 
     return {
       code: d.code,
@@ -142,6 +167,7 @@ export function recordRaceResultToScoreboard(currentScoreboard, circuit, gridDri
       team: normalizeTeamName(d.team),
       pos,
       basePts,
+      sprintPts,
       isFastestLap,
       totalPts,
       bestLap: d.bestLap || "1:28.412",
@@ -169,6 +195,7 @@ export function recordRaceResultToScoreboard(currentScoreboard, circuit, gridDri
       country: circuit.country || "Global",
       countryCode: circuit.country_code || "FIA",
       laps: circuit.laps || 58,
+      isSprintWeekend: Boolean(sprintFinishers && sprintFinishers.length > 0),
       completedAt: Date.now(),
       fastestLapCode: fastCode,
       classifiedDrivers,
@@ -184,6 +211,28 @@ export function recordRaceResultToScoreboard(currentScoreboard, circuit, gridDri
 
   saveSeasonScoreboard(updatedScoreboard);
   return updatedScoreboard;
+}
+
+/**
+ * Simulates & records the next uncompleted championship round (including Sprint scoring on Sprint weekends).
+ */
+export function simulateNextRoundScoreboard(currentScoreboard, rounds = []) {
+  const completed = currentScoreboard?.completedRounds || {};
+  const nextRound = rounds.find((r) => r?.circuit_id && !completed[r.circuit_id]);
+  if (!nextRound) {
+    return { scoreboard: currentScoreboard, simulatedRound: null };
+  }
+
+  const maxLaps = nextRound.laps || 58;
+  const finalGrid = buildTimingTowerGridForCircuit(nextRound.circuit_id, maxLaps);
+  const fastCode = findFastestLapDriverCode(finalGrid);
+  const isSprint = SPRINT_CIRCUITS_2026.has(nextRound.circuit_id);
+  const sprintGrid = isSprint
+    ? buildTimingTowerGridForCircuit(nextRound.circuit_id, Math.max(12, Math.round(maxLaps * 0.3)))
+    : null;
+
+  const updated = recordRaceResultToScoreboard(currentScoreboard, nextRound, finalGrid, fastCode, sprintGrid);
+  return { scoreboard: updated, simulatedRound: nextRound };
 }
 
 /**

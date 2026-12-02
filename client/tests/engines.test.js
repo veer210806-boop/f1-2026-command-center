@@ -19,9 +19,11 @@ import {
 } from "../src/utils/fuelPredictionEngine.js";
 import {
   F1_POINTS_TABLE,
+  SPRINT_POINTS_TABLE,
   createEmptySeasonScoreboard,
   recordRaceResultToScoreboard,
   revertRaceResultFromScoreboard,
+  simulateNextRoundScoreboard,
   computeChampionshipStandings,
 } from "../src/utils/scoreboardEngine.js";
 import { escapeCsvCell, buildCsvContent } from "../src/utils/exportUtils.js";
@@ -131,6 +133,30 @@ test("scoreboardEngine: awards official 25-18-15 points + fastest lap bonus insi
   sb = revertRaceResultFromScoreboard(sb, "australia");
   standings = computeChampionshipStandings(sb, "Ferrari");
   assert.equal(standings.totalRoundsCompleted, 0);
+});
+
+test("scoreboardEngine: simulateNextRoundScoreboard advances uncompleted rounds and applies Sprint bonus points", () => {
+  assert.deepEqual(SPRINT_POINTS_TABLE, [8, 7, 6, 5, 4, 3, 2, 1]);
+  let sb = createEmptySeasonScoreboard("Ferrari");
+  const twoRounds = [
+    { circuit_id: "australia", round: 1, grand_prix_name: "Australian Grand Prix", laps: 58 },
+    { circuit_id: "china", round: 2, grand_prix_name: "Chinese Grand Prix", laps: 56 },
+  ];
+
+  const sim1 = simulateNextRoundScoreboard(sb, twoRounds);
+  assert.equal(sim1.simulatedRound?.circuit_id, "australia");
+  sb = sim1.scoreboard;
+
+  const sim2 = simulateNextRoundScoreboard(sb, twoRounds);
+  assert.equal(sim2.simulatedRound?.circuit_id, "china");
+  assert.equal(sim2.scoreboard.completedRounds.china.isSprintWeekend, true);
+
+  const standings = computeChampionshipStandings(sim2.scoreboard, "Ferrari");
+  assert.equal(standings.totalRoundsCompleted, 2);
+  assert.ok(standings.leaderDriver.points > 25);
+
+  const sim3 = simulateNextRoundScoreboard(sim2.scoreboard, twoRounds);
+  assert.equal(sim3.simulatedRound, null);
 });
 
 test("exportUtils & openF1Service helpers work cleanly", () => {

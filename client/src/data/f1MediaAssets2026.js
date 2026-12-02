@@ -101,4 +101,22 @@ export const getTeamLogo = (teamName) => {
   return "";
 };
 
+export const NATIONALITY_TO_FIA = {
+  "British": "GBR",
+  "Australian": "AUS",
+  "Monegasque": "MON",
+  "Dutch": "NLD",
+  "French": "FRA",
+  "Italian": "ITA",
+  "Spanish": "ESP",
+  "Canadian": "CAN",
+  "Thai": "THA",
+  "New Zealander": "NZL",
+  "German": "GER",
+  "Brazilian": "BRA",
+  "Mexican": "MEX",
+  "Finnish": "FIN",
+  "Argentine": "ARG",
+};
+
 

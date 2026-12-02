@@ -1,7 +1,7 @@
 // ============================================================
 // App.jsx — GP-Command F1 2026 Season Command Center
 // ============================================================
-import React, { Component, lazy, Suspense, useEffect, useState, useCallback } from "react";
+import React, { Component, lazy, Suspense, useEffect, useState, useCallback, useRef } from "react";
 import "./index.css";
 import RaceBrief from "./components/RaceBrief";
 import { SEASON_2026_ROUNDS } from "./data/calendar2026";
@@ -18,6 +18,7 @@ import {
   recordRaceResultToScoreboard,
   revertRaceResultFromScoreboard,
   resetScoreboardForNewTeam,
+  simulateNextRoundScoreboard,
   findFastestLapDriverCode,
 } from "./utils/scoreboardEngine";
 import LiveBroadcastGantry from "./components/LiveBroadcastGantry";
@@ -249,16 +250,16 @@ export default function App() {
     return SEASON_2026_ROUNDS.find((c) => c.circuit_id === targetId) || SEASON_2026_ROUNDS[0] || DEFAULT_CIRCUIT;
   });
 
-  const [userRole, setUserRole] = useState("team");
   const [selectedTeam, setSelectedTeam] = useState(() => {
     return localStorage.getItem("gp_strategy_team") || "Ferrari";
   });
   const totalLaps = selectedCircuit?.laps || 58;
   const [currentLapNum, setCurrentLapNum] = useState(1);
+  const currentLapRef = useRef(1);
+  const timingTowerRef = useRef(null);
   const [isAutoSimulating, setIsAutoSimulating] = useState(false);
   const [simSpeed, setSimSpeed] = useState(1);
   const [activeFlag, setActiveFlag] = useState("GREEN");
-  const [overtakeTriggerCount, setOvertakeTriggerCount] = useState(0);
 
   // Sync URL hash and localStorage persistence cleanly for shareable views & reload continuity
   useEffect(() => {
@@ -281,7 +282,9 @@ export default function App() {
 
   const handleSetLap = useCallback((targetLap) => {
     const clamped = Math.max(1, Math.min(totalLaps, Number(targetLap) || 1));
+    currentLapRef.current = clamped;
     setCurrentLapNum(clamped);
+    timingTowerRef.current?.syncLapSimulation(clamped);
     if (clamped >= totalLaps) {
       setIsAutoSimulating(false);
       setActiveFlag("CHEQUERED");
@@ -295,7 +298,6 @@ export default function App() {
   });
   const [isRestartMenuOpen, setIsRestartMenuOpen] = useState(false);
   const [isRaceFinishedModalOpen, setIsRaceFinishedModalOpen] = useState(false);
-  const [restartSignal, setRestartSignal] = useState(0);
 
   // ── Shared Drivers & Strategy Directives State ──
   const [drivers, setDrivers] = useState(() => buildTimingTowerGridForCircuit(selectedCircuit?.circuit_id || "australia", 1));
@@ -355,16 +357,28 @@ export default function App() {
     setSeasonScoreboard(fresh);
     const round1 = circuits[0] || DEFAULT_CIRCUIT;
     setSelectedCircuit(round1);
+    currentLapRef.current = 1;
     setCurrentLapNum(1);
     setIsAutoSimulating(false);
     setActiveFlag("GREEN");
-    setRestartSignal((s) => s + 1);
     const freshGrid = resetGridEntries(buildTimingTowerGridForCircuit(round1.circuit_id || "australia", 1));
     setDrivers(freshGrid);
     const { plans, strategies } = createInitialTeamPlans(selectedTeam, freshGrid, round1.laps || 58);
     setDriverPlans(plans);
     setPlannedStrategies(strategies);
+    timingTowerRef.current?.resetTowerSession(round1.circuit_id || "australia", round1.grand_prix_name);
   }, [selectedTeam, circuits]);
+
+  const nextUncompletedRound = circuits.find(
+    (c) => c?.circuit_id && !seasonScoreboard?.completedRounds?.[c.circuit_id]
+  ) || null;
+
+  const handleSimulateNextRound = useCallback(() => {
+    setSeasonScoreboard((prev) => {
+      const { scoreboard } = simulateNextRoundScoreboard(prev, circuits);
+      return scoreboard;
+    });
+  }, [circuits]);
 
   // Dedicated handler to switch team and instantly update plans for that team
   const handleSelectTeam = useCallback((newTeamId) => {
@@ -379,10 +393,10 @@ export default function App() {
     // Reset circuit back to Race 1 (Melbourne)
     const round1 = circuits[0] || DEFAULT_CIRCUIT;
     setSelectedCircuit(round1);
+    currentLapRef.current = 1;
     setCurrentLapNum(1);
     setIsAutoSimulating(false);
     setActiveFlag("GREEN");
-    setRestartSignal((s) => s + 1);
 
     const r1Laps = round1.laps || 58;
     const freshGrid = resetGridEntries(buildTimingTowerGridForCircuit(round1.circuit_id || "australia", 1));
@@ -392,6 +406,7 @@ export default function App() {
     setDriverPlans(plans);
     setPlannedStrategies(strategies);
     setOvertakeEvent(`🏎️ NEW CAMPAIGN BEGUN WITH ${newTeamId.toUpperCase()}! Season standings reset to 0 pts for Round 1: Australian GP.`);
+    timingTowerRef.current?.resetTowerSession(round1.circuit_id || "australia", round1.grand_prix_name);
   }, [circuits]);
 
   // Reset grid & team pit plans whenever active circuit switches cleanly
@@ -412,6 +427,7 @@ export default function App() {
         const match = circuits.find((c) => c.circuit_id === parsed.circuit);
         if (match) {
           setSelectedCircuit(match);
+          currentLapRef.current = 1;
           setCurrentLapNum(1);
           setIsAutoSimulating(false);
           setActiveFlag("GREEN");
@@ -455,6 +471,25 @@ export default function App() {
 
   useEffect(() => {
     const handleShortcut = (event) => {
+      const target = event.target;
+      const isInteractive =
+        target instanceof HTMLElement &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "SELECT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "BUTTON" ||
+          target.isContentEditable);
+
+      if (event.code === "Space" && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        const hasOpenDialog = Boolean(document.querySelector("dialog[open]"));
+        if (activeTab !== "timing" || isInteractive || hasOpenDialog || isGatewayOpen || isRestartMenuOpen || isRaceFinishedModalOpen) {
+          return;
+        }
+        event.preventDefault();
+        setIsAutoSimulating((s) => !s);
+        return;
+      }
+
       if (!event.altKey || event.ctrlKey || event.metaKey) return;
       const index = Number(event.key) - 1;
       if (index >= 0 && index < TABS.length) {
@@ -465,12 +500,13 @@ export default function App() {
 
     window.addEventListener("keydown", handleShortcut);
     return () => window.removeEventListener("keydown", handleShortcut);
-  }, []);
+  }, [activeTab, isGatewayOpen, isRestartMenuOpen, isRaceFinishedModalOpen]);
 
   const handleCircuitChange = useCallback((circuitId) => {
     const found = circuits.find((c) => c.circuit_id === circuitId);
     if (found) {
       setSelectedCircuit(found);
+      currentLapRef.current = 1;
       setCurrentLapNum(1);
       setIsAutoSimulating(false);
       setActiveFlag("GREEN");
@@ -481,6 +517,7 @@ export default function App() {
   const handleSelectCircuit = useCallback((c) => {
     if (!c) return;
     setSelectedCircuit(c);
+    currentLapRef.current = 1;
     setCurrentLapNum(1);
     setIsAutoSimulating(false);
     setActiveFlag("GREEN");
@@ -490,6 +527,7 @@ export default function App() {
   const handleLaunchPitWall = useCallback((c) => {
     if (c && c.circuit_id !== selectedCircuit?.circuit_id) {
       setSelectedCircuit(c);
+      currentLapRef.current = 1;
       setCurrentLapNum(1);
       setIsAutoSimulating(false);
       setActiveFlag("GREEN");
@@ -501,22 +539,24 @@ export default function App() {
   // Direct Restart Race Simulation Handler
   const handleDirectRestart = useCallback(() => {
     f1Audio.playRadioBeep();
+    currentLapRef.current = 1;
     setCurrentLapNum(1);
     setIsAutoSimulating(false);
     setActiveFlag("GREEN");
-    setRestartSignal((s) => s + 1);
 
     // Requirement: "if restarted the race points should be reverse back"
     if (selectedCircuit?.circuit_id) {
       setSeasonScoreboard((prev) => revertRaceResultFromScoreboard(prev, selectedCircuit.circuit_id));
     }
 
-    const freshGrid = resetGridEntries(buildTimingTowerGridForCircuit(selectedCircuit?.circuit_id || "australia", 1));
+    const cid = selectedCircuit?.circuit_id || "australia";
+    const freshGrid = resetGridEntries(buildTimingTowerGridForCircuit(cid, 1));
     setDrivers(freshGrid);
 
     const { plans, strategies } = createInitialTeamPlans(selectedTeam, freshGrid, totalLaps);
     setDriverPlans(plans);
     setPlannedStrategies(strategies);
+    timingTowerRef.current?.resetTowerSession(cid, selectedCircuit?.grand_prix_name);
   }, [selectedCircuit, selectedTeam, totalLaps]);
 
   const currentCircuitIdx = circuits.findIndex((c) => c.circuit_id === selectedCircuit?.circuit_id);
@@ -534,11 +574,12 @@ export default function App() {
     const nextC = circuits[nextIdx];
 
     setSelectedCircuit(nextC);
+    currentLapRef.current = 1;
     setCurrentLapNum(1);
     setIsAutoSimulating(false);
     setActiveFlag("GREEN");
     setIsRaceFinishedModalOpen(false);
-    setRestartSignal((s) => s + 1);
+    timingTowerRef.current?.resetTowerSession(nextC.circuit_id, nextC.grand_prix_name);
 
     const nextLaps = nextC.laps || 58;
     const freshGrid = resetGridEntries(buildTimingTowerGridForCircuit(nextC.circuit_id, 1));
@@ -792,20 +833,21 @@ export default function App() {
   const isMapDrivingLaps = activeTab === "timing" && is3DMapActive;
 
   const advanceRaceOneLap = useCallback(() => {
-    setCurrentLapNum((prevLap) => {
-      const next = prevLap + 1;
-      if (next >= totalLaps) {
-        queueMicrotask(() => {
-          setIsAutoSimulating(false);
-          setIsRaceFinishedModalOpen(true);
-          setActiveFlag("CHEQUERED");
-          f1Audio.playRadioBeep();
-          handleRecordRaceResult(selectedCircuit, drivers);
-        });
-        return totalLaps;
-      }
-      return next;
-    });
+    const next = currentLapRef.current + 1;
+    if (next >= totalLaps) {
+      currentLapRef.current = totalLaps;
+      setCurrentLapNum(totalLaps);
+      timingTowerRef.current?.syncLapSimulation(totalLaps);
+      setIsAutoSimulating(false);
+      setIsRaceFinishedModalOpen(true);
+      setActiveFlag("CHEQUERED");
+      f1Audio.playRadioBeep();
+      handleRecordRaceResult(selectedCircuit, drivers);
+      return;
+    }
+    currentLapRef.current = next;
+    setCurrentLapNum(next);
+    timingTowerRef.current?.syncLapSimulation(next);
   }, [totalLaps, handleRecordRaceResult, selectedCircuit, drivers]);
 
   // Master race simulation clock: runs fast lap-by-lap in Timing Matrix, defers to 3D full-lap completion on 3D Map
@@ -1005,21 +1047,21 @@ export default function App() {
         <div className="app-header-actions" style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
           {/* Strategy Role & Team Clearance Pill */}
           <div
-            title={userRole === "team" ? `${currentTeamObj.name} · Lead Race Strategist` : "FIA Race Control Clearance"}
+            title={`${currentTeamObj.name} · Lead Race Strategist`}
             style={{
               display: "flex",
               alignItems: "center",
               gap: "6px",
-              background: userRole === "team" ? "rgba(255,255,255,0.04)" : "rgba(234, 179, 8, 0.12)",
-              border: userRole === "team" ? `1px solid ${currentTeamObj.color}66` : "1px solid rgba(234, 179, 8, 0.4)",
+              background: "rgba(255,255,255,0.04)",
+              border: `1px solid ${currentTeamObj.color}66`,
               borderRadius: "16px",
               padding: "3px 8px",
-              boxShadow: userRole === "team" ? `0 0 8px ${currentTeamObj.color}20` : "none",
+              boxShadow: `0 0 8px ${currentTeamObj.color}20`,
               whiteSpace: "nowrap",
               flexShrink: 0,
             }}
           >
-            {userRole === "team" && getTeamLogo(currentTeamObj.id) ? (
+            {getTeamLogo(currentTeamObj.id) ? (
               <img
                 src={getTeamLogo(currentTeamObj.id)}
                 alt={currentTeamObj.id}
@@ -1027,23 +1069,23 @@ export default function App() {
                 onError={(e) => { e.target.style.display = "none"; }}
               />
             ) : (
-              <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: userRole === "team" ? currentTeamObj.color : "#ffd700", boxShadow: `0 0 6px ${userRole === "team" ? currentTeamObj.color : "#ffd700"}` }} />
+              <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: currentTeamObj.color, boxShadow: `0 0 6px ${currentTeamObj.color}` }} />
             )}
             <span style={{ fontFamily: "'Orbitron', monospace", fontSize: "0.64rem", fontWeight: "900", color: "#ffffff", letterSpacing: "0.03em" }}>
-              {userRole === "team" ? (currentTeamObj.short || currentTeamObj.id.toUpperCase()) : "FIA CONTROL"}
+              {currentTeamObj.short || currentTeamObj.id.toUpperCase()}
             </span>
             <span
               style={{
                 fontSize: "0.54rem",
                 fontFamily: "'Orbitron', monospace",
                 fontWeight: "800",
-                color: userRole === "team" ? "var(--neon-cyan)" : "#ffd700",
-                background: userRole === "team" ? "rgba(0,210,190,0.18)" : "rgba(255,215,0,0.2)",
+                color: "var(--neon-cyan)",
+                background: "rgba(0,210,190,0.18)",
                 padding: "1px 5px",
                 borderRadius: "3px",
               }}
             >
-              {userRole === "team" ? "STRATEGIST" : "ADMIN"}
+              STRATEGIST
             </span>
           </div>
 
@@ -1076,7 +1118,7 @@ export default function App() {
               e.currentTarget.style.borderColor = "rgba(232, 0, 45, 0.5)";
               e.currentTarget.style.boxShadow = "0 0 10px rgba(232, 0, 45, 0.25)";
             }}
-            title="Reset Race, Switch Constructor, or Toggle FIA Clearance"
+            title="Reset Race or Switch Constructor"
           >
             <span style={{ color: "var(--neon-red)", fontWeight: "900" }}>⟲</span>
             <span>RESTART</span>
@@ -1191,7 +1233,7 @@ export default function App() {
           simSpeed={simSpeed}
           onChangeSimSpeed={(spd) => setSimSpeed(spd)}
           onTriggerOvertake={() => {
-            setOvertakeTriggerCount((c) => c + 1);
+            timingTowerRef.current?.triggerDuelOvertake();
           }}
           onFlagChange={(flag) => setActiveFlag(flag)}
           activeFlag={activeFlag}
@@ -1288,6 +1330,7 @@ export default function App() {
           {/* Keep TimingTower and StrategyAdvisor mounted persistently to prevent simulation reset or unmounting */}
           <div style={{ display: activeTab === "timing" ? "block" : "none" }}>
             <TimingTower
+              ref={timingTowerRef}
               selectedCircuit={selectedCircuit}
               onGoToCalendar={handleGoToCalendar}
               onGoToStrategy={() => setActiveTab("strategy")}
@@ -1300,10 +1343,7 @@ export default function App() {
               onMapActiveChange={setIs3DMapActive}
               onAdvanceLap={advanceRaceOneLap}
               onSetLap={handleSetLap}
-              triggerOvertakeSignal={overtakeTriggerCount}
-              userRole={userRole}
               playerTeam={selectedTeam}
-              restartSignal={restartSignal}
               drivers={drivers}
               onExecutePitStop={handleExecutePitStop}
               onDriversUpdate={setDrivers}
@@ -1322,7 +1362,6 @@ export default function App() {
               selectedCircuit={selectedCircuit}
               drivers={drivers}
               playerTeam={selectedTeam}
-              userRole={userRole}
               currentLap={currentLapNum}
               maxLaps={totalLaps}
               activeFlag={activeFlag}
@@ -1356,6 +1395,8 @@ export default function App() {
               seasonData={seasonScoreboard}
               playerTeam={selectedTeam}
               selectedCircuit={selectedCircuit}
+              nextUncompletedRound={nextUncompletedRound}
+              onSimulateNextRound={handleSimulateNextRound}
               onGoToPitWall={() => setActiveTab("timing")}
               onRevertRoundPoints={handleRevertRoundPoints}
               onResetSeasonCampaign={handleResetSeasonCampaign}
@@ -1369,8 +1410,7 @@ export default function App() {
       <StrategyGameGatewayModal
         isOpen={isGatewayOpen}
         initialTeam={selectedTeam}
-        onLaunchGame={({ role, teamId }) => {
-          setUserRole(role || "team");
+        onLaunchGame={({ teamId }) => {
           if (teamId) handleSelectTeam(teamId);
           setIsGatewayOpen(false);
           localStorage.setItem("gp_strategy_role", "team");
