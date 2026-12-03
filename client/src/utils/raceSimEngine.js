@@ -234,14 +234,29 @@ export function buildPaceComparisonSeries(drivers = [], currentDriver, currentLa
 
     series.push({
       lap: `L${lap}`,
-      Leader: +(leaderSec / 60).toFixed(3),
-      Selected: +(compareSec / 60).toFixed(3),
+      Leader: leaderSec,
+      Selected: compareSec,
       leaderTime: formatLapTimeSec(leaderSec),
       selectedTime: formatLapTimeSec(compareSec),
       delta: `${diff >= 0 ? "+" : ""}${diff.toFixed(3)}s`,
     });
   }
   return series;
+}
+
+/**
+ * Resolves base stationary pit crew time from constructor metadata (1.96s RBR .. 2.52s Audi).
+ */
+export function getConstructorPitSpeed(teamName = "") {
+  const lower = String(teamName || "").toLowerCase();
+  const team = CONSTRUCTORS_2026.find(
+    (c) =>
+      c.id.toLowerCase() === lower ||
+      c.name.toLowerCase().includes(lower) ||
+      (lower === "rb" && c.id === "Racing Bulls")
+  );
+  const parsed = parseFloat(String(team?.pitSpeed || "").replace("s", ""));
+  return Number.isFinite(parsed) && parsed > 1.5 ? parsed : 2.35;
 }
 
 /**
@@ -266,6 +281,81 @@ export function computePitCrewExecution(driverNum = 1, lap = 1, avgTeamPitSec = 
 }
 
 /**
+ * Executes a single manual pit stop purely on a driver grid array (preserving Lap-1 staggered base spacing).
+ */
+export function executePitStopOnGrid({
+  prevDrivers = [],
+  driverCode,
+  targetCompound = "H",
+  initialWear = 4,
+  initialAge = 0,
+  pitLossSec = 22.0,
+  pitTimer = "2.4s",
+  lap = 1,
+}) {
+  if (!Array.isArray(prevDrivers) || prevDrivers.length === 0) {
+    return { finalGrid: prevDrivers || [], targetDriver: null, reEntryPos: 1, aheadNotice: "", compoundName: "Hard" };
+  }
+
+  const targetDriver = prevDrivers.find((d) => d.code === driverCode);
+  if (!targetDriver) {
+    return { finalGrid: prevDrivers, targetDriver: null, reEntryPos: 1, aheadNotice: "", compoundName: "Hard" };
+  }
+
+  const allUnset = prevDrivers.every((pd) => !pd.gapSec || pd.gapSec === 0);
+  const updated = prevDrivers.map((d, idx) => {
+    const baseGapSec = allUnset
+      ? +(idx * 0.48).toFixed(3)
+      : (d.gapSec !== undefined ? d.gapSec : parseTimeToSeconds(d.gap));
+    if (d.code === driverCode) {
+      return {
+        ...d,
+        gapSec: +(baseGapSec + pitLossSec).toFixed(3),
+        pitState: "IN PIT",
+        pitTimer,
+        tire: targetCompound,
+        tireAge: initialAge,
+        wear: initialWear,
+        pits: (d.pits || 0) + 1,
+        lastPitLap: lap,
+      };
+    }
+    return { ...d, gapSec: baseGapSec };
+  });
+
+  updated.sort((a, b) => a.gapSec - b.gapSec);
+  const leaderGapSec = updated[0].gapSec;
+
+  const finalGrid = updated.map((d, i) => {
+    const isLead = i === 0;
+    const relativeGap = +(d.gapSec - leaderGapSec).toFixed(3);
+    const prevPos = prevDrivers.findIndex((p) => p.code === d.code) + 1;
+    const newPos = i + 1;
+    const posDiff = prevPos - newPos;
+    const prevAhead = i > 0 ? updated[i - 1] : null;
+    const intervalVal = isLead ? "—" : `+${Math.max(0, d.gapSec - (prevAhead?.gapSec || 0)).toFixed(3)}s`;
+
+    return {
+      ...d,
+      pos: newPos,
+      posDelta: posDiff > 0 ? `+${posDiff}` : posDiff < 0 ? `${posDiff}` : "0",
+      arrow: posDiff > 0 ? "up" : posDiff < 0 ? "down" : d.arrow || "neutral",
+      gap: isLead ? "LEADER" : `+${relativeGap.toFixed(3)}s`,
+      gapSec: relativeGap,
+      interval: intervalVal,
+      overtaken: posDiff > 0,
+    };
+  });
+
+  const reEntryPos = finalGrid.findIndex((d) => d.code === driverCode) + 1;
+  const carAhead = reEntryPos > 1 ? finalGrid[reEntryPos - 2] : null;
+  const aheadNotice = carAhead ? ` behind ${carAhead.code} (#${carAhead.num})` : " in clean air";
+  const compoundName = COMPOUND_PHYSICS[targetCompound]?.name || "Hard";
+
+  return { finalGrid, targetDriver, reEntryPos, aheadNotice, compoundName };
+}
+
+/**
  * Simulates one physics-driven Grand Prix lap across all 22 drivers cleanly without React coupling.
  */
 export function simulateLapTick({
@@ -281,8 +371,8 @@ export function simulateLapTick({
   plannedStrategies = [],
   isDriverInTeam,
 }) {
-  if (!prevDrivers || prevDrivers.length < 2 || lap <= 1) {
-    return { drivers: prevDrivers, pittedInfo: null, overtakeInfo: null };
+  if (!prevDrivers || prevDrivers.length < 2 || lap <= 1 || sessionFlag === "RED") {
+    return { drivers: prevDrivers, pittedInfo: null, overtakeInfo: null, completedPlanNotifications: [] };
   }
 
   const raceBaseSec = poleSec + 7.2;
@@ -291,7 +381,8 @@ export function simulateLapTick({
   const s3Base = raceBaseSec * 0.254;
   const needsGridGapInit = prevDrivers.every((pd) => !pd.gapSec || pd.gapSec === 0);
 
-  let pittedDriverMeta = null;
+  const pittedEntries = [];
+  const pittedCodes = new Set();
   const completedPlanNotifications = [];
 
   let updated = prevDrivers.map((d, dIdx) => {
@@ -318,7 +409,8 @@ export function simulateLapTick({
       }
     }
 
-    const pushWearMult = pushMode === "attack" ? 1.4 : pushMode === "conserve" ? 0.72 : 1.0;
+    const flagPaceFactor = sessionFlag === "SC" ? 0.55 : sessionFlag === "VSC" ? 0.72 : 1.0;
+    const pushWearMult = (pushMode === "attack" ? 1.4 : pushMode === "conserve" ? 0.72 : 1.0) * flagPaceFactor;
     const pushPaceDelta = pushMode === "attack" ? -0.18 : pushMode === "conserve" ? +0.16 : 0.0;
 
     const tireCode = String(d.tire || "M").trim().toUpperCase()[0] || "M";
@@ -332,58 +424,77 @@ export function simulateLapTick({
     let nextTire = tireCode;
     let nextPitState = d.pitState === "IN PIT" ? "RACING" : (d.pitState || "RACING");
     let nextPits = d.pits || 0;
+    let pitTransitBonus = 0;
+    let nextPitTimer = d.pitTimer;
 
     const plannedStop = plannedStrategies?.find((s) => s.driverCode === d.code && s.lap === lap && !s.applied);
     const shouldAiWeatherPit = !isPlayerDriver && trackDampness > 36 && isSlick && newTireAge > 4;
     const shouldAiWearPit = !isPlayerDriver && newWear > 74 && lap < maxLaps - 4;
     const scNoise = (seededUnitNoise(lap * 11 + (d.num || 1)) + 1) / 2;
-    const shouldAiScPit = !isPlayerDriver && sessionFlag === "SC" && newTireAge > 14 && scNoise > 0.45 && lap < maxLaps - 5;
+    const shouldAiScPit = !isPlayerDriver && (sessionFlag === "SC" || sessionFlag === "VSC") && newTireAge > 14 && scNoise > 0.45 && lap < maxLaps - 5;
+
+    const getPitLossComponents = () => {
+      const crew = computePitCrewExecution(d.num, lap, getConstructorPitSpeed(d.team));
+      const transitLoss =
+        sessionFlag === "SC" ? 11.2 : sessionFlag === "VSC" ? 13.0 : Math.max(14, pitLossGreen - 2.2);
+      const totalLoss = +(transitLoss + crew.sec).toFixed(1);
+      return { crew, transitLoss, totalLoss };
+    };
 
     if (plannedStop) {
       aiPitted = true;
       nextPits += 1;
       nextPitState = "IN PIT";
       nextTire = plannedStop.targetCompound;
-      const crew = computePitCrewExecution(d.num, lap);
-      const transitLoss = sessionFlag === "SC" ? 11.2 : Math.max(14, pitLossGreen - 2.2);
-      const totalLoss = +(transitLoss + crew.sec).toFixed(1);
+      const { crew, transitLoss, totalLoss } = getPitLossComponents();
+      pitTransitBonus = +(transitLoss + crew.sec - 1.5).toFixed(1);
+      nextPitTimer = `${crew.sec}s`;
       currentGapSec += totalLoss;
       completedPlanNotifications.push({ code: d.code, stopNum: plannedStop.stopNum || 1 });
-      pittedDriverMeta = {
+      pittedCodes.add(d.code);
+      pittedEntries.push({
         code: d.code,
+        isPlayerDriver: Boolean(isPlayerDriver),
         reason: "Planned Strategy Call",
         durationStr: `${crew.label} (${totalLoss}s pit loss)`,
-      };
+      });
     } else if (shouldAiWeatherPit || shouldAiWearPit || shouldAiScPit) {
       aiPitted = true;
       nextPits += 1;
       nextPitState = "IN PIT";
       nextTire = trackDampness > 60 ? "W" : trackDampness > 28 ? "I" : tireCode === "M" ? "H" : "M";
-      const crew = computePitCrewExecution(d.num, lap);
-      const transitLoss = sessionFlag === "SC" ? 11.2 : Math.max(14, pitLossGreen - 2.2);
-      const totalLoss = +(transitLoss + crew.sec).toFixed(1);
+      const { crew, transitLoss, totalLoss } = getPitLossComponents();
+      pitTransitBonus = +(transitLoss + crew.sec - 1.5).toFixed(1);
+      nextPitTimer = `${crew.sec}s`;
       currentGapSec += totalLoss;
-      pittedDriverMeta = {
+      pittedCodes.add(d.code);
+      pittedEntries.push({
         code: d.code,
-        reason: shouldAiWeatherPit ? "Wet Track Switch" : shouldAiScPit ? "Safety Car Stop" : "Degradation Threshold",
+        isPlayerDriver: Boolean(isPlayerDriver),
+        reason: shouldAiWeatherPit ? "Wet Track Switch" : shouldAiScPit ? `${sessionFlag} Tactical Stop` : "Degradation Threshold",
         durationStr: `${crew.label} (${totalLoss}s pit loss)`,
-      };
+      });
     } else {
-      // Deterministic physics pace delta
       const degLoss = calculateTireDegradationDelta(tireCode, newWear, trackDampness);
       const freshBoost = nextPits > 0 && newTireAge <= 2 ? -0.35 : 0;
-      const drsBoost = lap >= 3 && gapToAhead > 0 && gapToAhead < 0.95 ? -0.16 : 0;
-      const scCompression = sessionFlag === "SC" && gapToAhead > 1.2 ? -(gapToAhead * 0.35) : 0;
+      const overrideBoost = lap >= 3 && sessionFlag === "GREEN" && gapToAhead > 0 && gapToAhead < 0.95 ? -0.16 : 0;
+      const scTargetGap = dIdx * 0.62;
+      const scCompression =
+        sessionFlag === "SC" && dIdx > 0 && currentGapSec > scTargetGap
+          ? -((currentGapSec - scTargetGap) * 0.35)
+          : sessionFlag === "VSC" && dIdx > 0
+            ? -(gapToAhead * 0.06)
+            : 0;
       const driverNoise = seededUnitNoise(lap * 23 + (d.num || dIdx)) * 0.09;
 
-      const totalDelta = pushPaceDelta + degLoss * 0.55 + freshBoost + drsBoost + scCompression + driverNoise;
-      currentGapSec = +(Math.max(0, currentGapSec + totalDelta)).toFixed(3);
+      const totalDelta = (pushPaceDelta + degLoss * 0.55 + freshBoost + overrideBoost + driverNoise) * flagPaceFactor + scCompression;
+      currentGapSec = +(currentGapSec + totalDelta).toFixed(3);
     }
 
     const tierPace = TIER1_DRIVERS.has(d.code) ? -0.26 : TIER2_DRIVERS.has(d.code) ? -0.04 : 0.24;
     const fuelGain = calculateFuelBurnBonus(lap, maxLaps);
     const degFull = calculateTireDegradationDelta(tireCode, newWear, trackDampness);
-    const drvPaceDelta = tierPace + pushPaceDelta + degFull + fuelGain;
+    const drvPaceDelta = (tierPace + pushPaceDelta + degFull + fuelGain) * flagPaceFactor + (sessionFlag === "SC" ? 18 : sessionFlag === "VSC" ? 7 : 0);
 
     const v1 = seededUnitNoise((d.num || 1) * 7 + lap * 13) * 0.08;
     const v2 = seededUnitNoise((d.num || 1) * 11 + lap * 19) * 0.10;
@@ -391,14 +502,14 @@ export function simulateLapTick({
 
     const s1Num = +(s1Base + drvPaceDelta * 0.32 + v1).toFixed(3);
     const s2Num = +(s2Base + drvPaceDelta * 0.43 + v2).toFixed(3);
-    const s3Num = +(s3Base + drvPaceDelta * 0.25 + v3 + (aiPitted ? 18.4 : 0)).toFixed(3);
+    const s3Num = +(s3Base + drvPaceDelta * 0.25 + v3 + pitTransitBonus).toFixed(3);
     const lapSec = +(s1Num + s2Num + s3Num).toFixed(3);
     const lapStr = formatLapTimeSec(lapSec);
 
     const prevBestSec = parseTimeToSeconds(d.bestLap) || Infinity;
     let bestLap = d.bestLap || "NO TIME";
     let isPersonalBest = false;
-    if (!aiPitted && lapSec < prevBestSec) {
+    if (!aiPitted && sessionFlag === "GREEN" && lapSec < prevBestSec) {
       bestLap = lapStr;
       isPersonalBest = true;
     } else if (!d.bestLap || d.bestLap === "NO TIME" || d.bestLap === "—") {
@@ -408,11 +519,12 @@ export function simulateLapTick({
 
     return {
       ...d,
-      wear: aiPitted ? 4 : newWear,
-      tireAge: aiPitted ? 0 : newTireAge,
+      wear: aiPitted ? (plannedStop?.initialWear ?? 4) : newWear,
+      tireAge: aiPitted ? (plannedStop?.initialAge ?? 0) : newTireAge,
       tire: nextTire,
       pits: nextPits,
       pitState: nextPitState,
+      pitTimer: nextPitTimer,
       gapSec: currentGapSec,
       pushMode,
       s1: s1Num.toFixed(3),
@@ -447,42 +559,46 @@ export function simulateLapTick({
 
   updated.sort((a, b) => a.gapSec - b.gapSec);
 
-  // Track position swap detection driven by real physics gap ordering
+  // Track position swap detection driven by real physics gap ordering (even when other cars pit)
   let overtakeInfo = null;
-  for (let i = 0; i < updated.length; i++) {
-    const newCar = updated[i];
-    const oldPos = prevDrivers.findIndex((p) => p.code === newCar.code) + 1;
-    const newPos = i + 1;
-    if (oldPos > 0 && newPos < oldPos && !pittedDriverMeta) {
-      const displaced = prevDrivers[newPos - 1];
-      if (displaced && displaced.code !== newCar.code) {
-        const reason =
-          newCar.tireAge <= 3 && (displaced.wear || 20) > 52
-            ? "Undercut & Fresh Compound Grip Delta"
-            : newCar.pushMode === "attack"
-              ? "350kW MGU-K Override + DRS Slipstream"
-              : "Superior Stint Pace & Corner Exit Delta";
-        overtakeInfo = {
-          winnerCode: newCar.code,
-          winnerNum: newCar.num,
-          winnerTeam: newCar.team,
-          loserCode: displaced.code,
-          loserNum: displaced.num,
-          loserTeam: displaced.team,
-          toPos: newPos,
-          fromPos: oldPos,
-          lap,
-          reason,
-        };
-        break;
+  if (sessionFlag === "GREEN" || sessionFlag === "VSC") {
+    for (let i = 0; i < updated.length; i++) {
+      const newCar = updated[i];
+      if (pittedCodes.has(newCar.code)) continue;
+      const oldPos = prevDrivers.findIndex((p) => p.code === newCar.code) + 1;
+      const newPos = i + 1;
+      if (oldPos > 0 && newPos < oldPos) {
+        const displaced = prevDrivers[newPos - 1];
+        if (displaced && displaced.code !== newCar.code && !pittedCodes.has(displaced.code)) {
+          const reason =
+            newCar.tireAge <= 3 && (displaced.wear || 20) > 52
+              ? "Undercut & Fresh Compound Grip Delta"
+              : newCar.pushMode === "attack"
+                ? "350kW MGU-K Override + Active Aero"
+                : "Superior Stint Pace & Corner Exit Delta";
+          overtakeInfo = {
+            winnerCode: newCar.code,
+            winnerNum: newCar.num,
+            winnerTeam: newCar.team,
+            loserCode: displaced.code,
+            loserNum: displaced.num,
+            loserTeam: displaced.team,
+            toPos: newPos,
+            fromPos: oldPos,
+            lap,
+            reason,
+          };
+          break;
+        }
       }
     }
   }
 
+  const primaryPitted = pittedEntries.find((e) => e.isPlayerDriver) || pittedEntries[0] || null;
   let pittedInfo = null;
-  if (pittedDriverMeta) {
-    const pittedDriver = updated.find((d) => d.code === pittedDriverMeta.code);
-    const reEntryPos = updated.findIndex((d) => d.code === pittedDriverMeta.code) + 1;
+  if (primaryPitted) {
+    const pittedDriver = updated.find((d) => d.code === primaryPitted.code);
+    const reEntryPos = updated.findIndex((d) => d.code === primaryPitted.code) + 1;
     if (pittedDriver) {
       const ahead = reEntryPos > 1 ? updated[reEntryPos - 2] : null;
       const compName = COMPOUND_PHYSICS[pittedDriver.tire]?.name || "Hard";
@@ -494,9 +610,9 @@ export function simulateLapTick({
         team: pittedDriver.team,
         tire: pittedDriver.tire,
         compoundName: compName,
-        stopDuration: pittedDriverMeta.durationStr,
+        stopDuration: primaryPitted.durationStr,
         reEntryPos,
-        reason: pittedDriverMeta.reason,
+        reason: primaryPitted.reason,
         aheadNotice: ahead ? ` behind ${ahead.code} (#${ahead.num})` : " in clean air",
       };
     }
@@ -518,6 +634,7 @@ export function simulateLapTick({
       arrow: posDiff > 0 ? "up" : posDiff < 0 ? "down" : "neutral",
       overtaken: posDiff > 0,
       gap: isLead ? "LEADER" : `+${relGap.toFixed(3)}s`,
+      gapSec: relGap,
       interval: intervalVal,
     };
   });

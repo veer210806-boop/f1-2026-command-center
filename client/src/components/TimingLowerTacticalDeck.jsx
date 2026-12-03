@@ -22,6 +22,7 @@ import {
   buildLiveTireCurve,
   buildPaceComparisonSeries,
   buildStrategyPlanSummary,
+  formatLapTimeSec,
 } from "../utils/raceSimEngine";
 
 function TireBadgePill({ compound = "M", label = "" }) {
@@ -82,6 +83,11 @@ export default function TimingLowerTacticalDeck({
 }) {
   const [radioFeedIdx, setRadioFeedIdx] = useState(0);
   const [customRadioInput, setCustomRadioInput] = useState("");
+  const [radioView, setRadioView] = useState(() => ({
+    baseMsg: radioMsg,
+    baseDriver: currentDriver?.code || "NOR",
+    showArchive: true,
+  }));
 
   const planSummary = useMemo(() => {
     return buildStrategyPlanSummary({ maxLaps, currentDriver });
@@ -106,14 +112,25 @@ export default function TimingLowerTacticalDeck({
   const focusedCode = currentDriver.code || "NOR";
   const teamEngineer = TEAM_RACE_ENGINEERS[currentDriver.team] || "Race Engineer";
   const currentRadios = getDriverRadio(focusedCode);
-  const activeRadio = currentRadios[radioFeedIdx % currentRadios.length] || {
-    speaker: "PIT",
-    engineer_name: teamEngineer,
-    message: radioMsg,
-    category: "Tactical Comms",
-    lap: currentLap,
-    time: "15:40",
-  };
+  const isShowingLiveRadio = Boolean(radioMsg) && (!radioView.showArchive || radioView.baseMsg !== radioMsg);
+  const archiveRadio = currentRadios.length > 0 ? currentRadios[radioFeedIdx % currentRadios.length] : null;
+  const activeRadio = isShowingLiveRadio
+    ? {
+        speaker: "PIT",
+        engineer_name: teamEngineer,
+        message: radioMsg,
+        category: "Live Pit Wall TX",
+        lap: effectiveLap,
+        time: "LIVE",
+      }
+    : (archiveRadio || {
+        speaker: "PIT",
+        engineer_name: teamEngineer,
+        message: `All systems nominal for #${currentDriver.num || 1} ${focusedCode}. Monitoring ${cdTireConf.name} wear.`,
+        category: "Tactical Comms",
+        lap: effectiveLap,
+        time: "15:40",
+      });
 
   return (
     <div className="timing-lower-deck">
@@ -221,7 +238,12 @@ export default function TimingLowerTacticalDeck({
                   return null;
                 }}
               />
-              <ReferenceLine y={28} stroke="#ff3b30" strokeDasharray="3 3" label={{ value: "CLIFF", fill: "#ff3b30", fontSize: 8, position: "insideTopRight" }} />
+              <ReferenceLine
+                y={currentDriver.tire === "S" ? 32 : currentDriver.tire === "H" ? 24 : 28}
+                stroke="#ff3b30"
+                strokeDasharray="3 3"
+                label={{ value: "CLIFF", fill: "#ff3b30", fontSize: 8, position: "insideTopRight" }}
+              />
               <Area type="monotone" dataKey="wear" stroke="#00d2be" strokeWidth={2.2} fillOpacity={1} fill="url(#wearGrad)" />
             </AreaChart>
           </ResponsiveContainer>
@@ -239,7 +261,7 @@ export default function TimingLowerTacticalDeck({
           <div style={{ background: "rgba(255,255,255,0.03)", padding: "6px", borderRadius: "4px", textAlign: "center" }}>
             <div style={{ fontSize: "0.58rem", color: "var(--text-dim)", fontFamily: "'Orbitron', monospace" }}>STINT AGE</div>
             <div style={{ fontSize: "0.85rem", color: "#ffffff", fontWeight: "800", fontFamily: "'Orbitron', monospace", marginTop: "2px" }}>
-              {currentDriver.tireAge} LAPS
+              {currentDriver.tireAge ?? 0} LAPS
             </div>
           </div>
 
@@ -252,8 +274,8 @@ export default function TimingLowerTacticalDeck({
 
           <div style={{ background: "rgba(255,255,255,0.03)", padding: "6px", borderRadius: "4px", textAlign: "center" }}>
             <div style={{ fontSize: "0.58rem", color: "var(--text-dim)", fontFamily: "'Orbitron', monospace" }}>THERMAL GRIP</div>
-            <div style={{ fontSize: "0.85rem", color: currentDriver.wear > 60 ? "var(--neon-red)" : "var(--neon-cyan)", fontWeight: "800", fontFamily: "'Orbitron', monospace", marginTop: "2px" }}>
-              {Math.max(68, Math.round(100 - (currentDriver.wear * 0.45)))}% {currentDriver.wear > 55 ? "(WARM)" : "(OPTIMAL)"}
+            <div style={{ fontSize: "0.85rem", color: (currentDriver.wear ?? 0) > 60 ? "var(--neon-red)" : "var(--neon-cyan)", fontWeight: "800", fontFamily: "'Orbitron', monospace", marginTop: "2px" }}>
+              {Math.max(68, Math.round(100 - ((currentDriver.wear ?? 0) * 0.45)))}% {(currentDriver.wear ?? 0) > 55 ? "(WARM)" : "(OPTIMAL)"}
             </div>
           </div>
         </div>
@@ -292,7 +314,7 @@ export default function TimingLowerTacticalDeck({
         <ResponsiveContainer width="100%" height={120}>
           <LineChart data={deltaComparisonData} margin={{ top: 6, right: 8, left: -20, bottom: 0 }}>
             <XAxis dataKey="lap" stroke="#555" tick={{ fontSize: 9 }} />
-            <YAxis domain={["auto", "auto"]} stroke="#555" tick={{ fontSize: 9 }} />
+            <YAxis domain={["dataMin - 0.5", "dataMax + 0.5"]} stroke="#555" width={46} tick={{ fontSize: 9 }} tickFormatter={(val) => formatLapTimeSec(val)} />
             <Tooltip
               content={({ active, payload, label }) => {
                 if (active && payload && payload.length) {
@@ -398,7 +420,10 @@ export default function TimingLowerTacticalDeck({
           </div>
           {activeRadio.driver_reply && (
             <div style={{ fontSize: "0.68rem", color: "var(--text-secondary)", borderTop: "1px solid rgba(255,255,255,0.06)", paddingTop: "3px", marginTop: "2px" }}>
-              <strong style={{ color: "var(--neon-blue)" }}>{focusedCode}: </strong>"{activeRadio.driver_reply}"
+              <strong style={{ color: activeRadio.speaker === "DRIVER" ? "var(--neon-red)" : "var(--neon-blue)" }}>
+                {activeRadio.speaker === "DRIVER" ? `PIT (${teamEngineer})` : focusedCode}:{" "}
+              </strong>
+              "{activeRadio.driver_reply}"
             </div>
           )}
         </div>
@@ -511,7 +536,10 @@ export default function TimingLowerTacticalDeck({
 
           <button
             type="button"
-            onClick={() => setRadioFeedIdx((prev) => prev + 1)}
+            onClick={() => {
+              setRadioView({ baseMsg: radioMsg, baseDriver: focusedCode, showArchive: true });
+              setRadioFeedIdx((prev) => prev + 1);
+            }}
             style={{
               background: "rgba(255,255,255,0.06)",
               border: "1px solid rgba(255,255,255,0.14)",
@@ -538,7 +566,9 @@ export default function TimingLowerTacticalDeck({
               placeholder="Transmit to driver..."
               onKeyDown={(e) => {
                 if (e.key === "Enter" && customRadioInput.trim()) {
-                  onSendRadio(customRadioInput.trim());
+                  const msg = customRadioInput.trim();
+                  setRadioView({ baseMsg: "", baseDriver: focusedCode, showArchive: false });
+                  onSendRadio(msg);
                   setCustomRadioInput("");
                 }
               }}
@@ -558,7 +588,9 @@ export default function TimingLowerTacticalDeck({
               type="button"
               onClick={() => {
                 if (customRadioInput.trim()) {
-                  onSendRadio(customRadioInput.trim());
+                  const msg = customRadioInput.trim();
+                  setRadioView({ baseMsg: "", baseDriver: focusedCode, showArchive: false });
+                  onSendRadio(msg);
                   setCustomRadioInput("");
                 }
               }}

@@ -4,10 +4,10 @@
 const TireModel = require("./TireModel");
 
 class StrategyAdvisor {
-  constructor(circuitPitLossGreen = 22.0, circuitPitLossSC = 12.0) {
+  constructor(circuitPitLossGreen = 22.0, circuitPitLossSC = 12.0, circuitPitLossVSC = null) {
     this.pitLossGreen = circuitPitLossGreen;
     this.pitLossSC    = circuitPitLossSC;
-    this.pitLossVSC   = (circuitPitLossGreen + circuitPitLossSC) / 2;
+    this.pitLossVSC   = circuitPitLossVSC ?? +(circuitPitLossGreen * 0.69).toFixed(1);
   }
 
   // Returns pit stop time loss based on flag condition
@@ -67,21 +67,37 @@ class StrategyAdvisor {
 
   // Compare two 1-stop vs 2-stop strategies and return total race times
   compareStrategies(basePace, strategy1, strategy2, totalLaps) {
-    const calcTotal = (strategy) => {
+    if (!Number.isFinite(basePace) || basePace <= 0) {
+      throw new Error("basePace must be a positive number.");
+    }
+    if (!Array.isArray(strategy1) || strategy1.length === 0 || !Array.isArray(strategy2) || strategy2.length === 0) {
+      throw new Error("Both strategy1 and strategy2 must be non-empty stint arrays.");
+    }
+
+    const calcTotal = (strategy, label) => {
       let total = 0;
+      let sumLaps = 0;
       const stops = strategy.length - 1;
       total += stops * this.pitLossGreen;
       for (const stint of strategy) {
-        const tire = new TireModel(stint.compound);
-        for (let lap = 1; lap <= stint.laps; lap++) {
+        const stintLaps = Number(stint?.laps);
+        if (!Number.isFinite(stintLaps) || stintLaps < 1) {
+          throw new Error(`Invalid stint laps in ${label}.`);
+        }
+        sumLaps += stintLaps;
+        const tire = new TireModel(stint.compound || "MEDIUM");
+        for (let lap = 1; lap <= stintLaps; lap++) {
           total += tire.getLapTime(basePace, lap);
         }
+      }
+      if (Number.isFinite(totalLaps) && totalLaps > 0 && sumLaps !== totalLaps) {
+        throw new Error(`${label} stint laps (${sumLaps}) do not match race distance (${totalLaps}).`);
       }
       return parseFloat(total.toFixed(3));
     };
 
-    const time1 = calcTotal(strategy1);
-    const time2 = calcTotal(strategy2);
+    const time1 = calcTotal(strategy1, "Strategy 1");
+    const time2 = calcTotal(strategy2, "Strategy 2");
 
     return {
       strategy1_time: time1,

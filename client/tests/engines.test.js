@@ -5,6 +5,7 @@ import {
   calculateTireDegradationDelta,
   calculateFuelBurnBonus,
   computeCatchAndProbability,
+  executePitStopOnGrid,
   simulateLapTick,
   formatLapTimeSec,
   parseTimeToSeconds,
@@ -35,6 +36,12 @@ import {
   fetchOpenF1TeammateTelemetry,
 } from "../src/utils/openF1Service.js";
 import { isDriverBelongingToTeam, TEAM_COLORS_MAP } from "../src/data/constructors2026.js";
+import {
+  resolveGrandPrixKey,
+  getGrandPrixConfig,
+  generateRaceWeekendData,
+} from "../src/data/raceWeekendGrids2026.js";
+import { SPRINT_ROUNDS_2026 } from "../src/data/f1CalendarMedia2026.js";
 
 test("raceSimEngine: formats & parses F1 lap times cleanly", () => {
   assert.equal(formatLapTimeSec(78.432), "1:18.432");
@@ -115,20 +122,32 @@ test("fuelPredictionEngine: enforces FIA 1.0kg mandatory fuel sample & determini
   assert.ok(pred.startLoadKg > pred.remainingKg);
 });
 
-test("scoreboardEngine: awards official 25-18-15 points + fastest lap bonus inside top 10 and reverts cleanly", () => {
+test("scoreboardEngine: awards official 25-18-15 points without fastest lap bonus and tracks fastestLaps cleanly", () => {
   assert.deepEqual(F1_POINTS_TABLE, [25, 18, 15, 12, 10, 8, 6, 4, 2, 1]);
   let sb = createEmptySeasonScoreboard("Ferrari");
   const mockDrivers = [
     { pos: 1, code: "LEC", name: "Charles Leclerc", team: "Ferrari", num: 16 },
     { pos: 2, code: "VER", name: "Max Verstappen", team: "Red Bull Racing", num: 3 },
-    { pos: 12, code: "GAS", name: "Pierre Gasly", team: "Alpine", num: 10 },
+    ...Array.from({ length: 8 }, (_, idx) => ({
+      pos: idx + 3,
+      code: `DRV${idx + 3}`,
+      name: `Driver ${idx + 3}`,
+      team: "McLaren",
+      num: 50 + idx,
+    })),
+    { pos: 11, code: "GAS", name: "Pierre Gasly", team: "Alpine", num: 10 },
   ];
   const circuit = { circuit_id: "australia", round: 1, grand_prix_name: "Australian Grand Prix" };
 
   sb = recordRaceResultToScoreboard(sb, circuit, mockDrivers, "LEC");
   let standings = computeChampionshipStandings(sb, "Ferrari");
   const lec = standings.driverStandings.find((d) => d.code === "LEC");
-  assert.equal(lec.points, 26); // 25 + 1 fastest lap
+  const ver = standings.driverStandings.find((d) => d.code === "VER");
+  const gas = standings.driverStandings.find((d) => d.code === "GAS");
+  assert.equal(lec.points, 25); // 2026 regulations abolished the +1 Fastest Lap point
+  assert.equal(lec.fastestLaps, 1);
+  assert.equal(ver.points, 18);
+  assert.equal(gas.points, 0);
 
   sb = revertRaceResultFromScoreboard(sb, "australia");
   standings = computeChampionshipStandings(sb, "Ferrari");
@@ -336,4 +355,69 @@ test("openF1Service: fetchOpenF1RaceReplay & fetchOpenF1TeammateTelemetry parse 
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("2026 calendar slugs, sprint rounds, and team rosters match official regulations", () => {
+  assert.deepEqual(SPRINT_ROUNDS_2026, [2, 6, 7, 11, 14, 18]);
+  assert.equal(resolveGrandPrixKey("great_britain"), "silverstone");
+  assert.equal(resolveGrandPrixKey("united_states"), "austin");
+  assert.equal(getGrandPrixConfig("silverstone").round, 11);
+  assert.equal(getGrandPrixConfig("madrid").laps, 57);
+  assert.equal(generateRaceWeekendData("madrid").circuitId, "madrid");
+  assert.equal(generateRaceWeekendData("austin").circuitId, "austin");
+
+  assert.equal(isDriverBelongingToTeam({ code: "LIN", num: 41, team: "RB" }, "Racing Bulls"), true);
+  assert.equal(isDriverBelongingToTeam({ code: "LAW", num: 30, team: "Visa Cash App RB F1 Team" }, "Racing Bulls"), true);
+  assert.equal(isDriverBelongingToTeam({ code: "BOT", num: 77, team: "Cadillac" }, "Cadillac"), true);
+});
+
+test("raceSimEngine: executePitStopOnGrid seeds Lap 1 gaps and simulateLapTick handles RED, VSC, and multi-pitters", () => {
+  const unsetGrid = [
+    { pos: 1, num: 1, code: "NOR", name: "Lando Norris", team: "McLaren", tire: "M", tireAge: 1, wear: 3, gap: "LEADER", gapSec: 0, interval: "—", pits: 0 },
+    { pos: 2, num: 16, code: "LEC", name: "Charles Leclerc", team: "Ferrari", tire: "M", tireAge: 1, wear: 3, gap: "+0.000s", gapSec: 0, interval: "+0.000s", pits: 0 },
+    { pos: 3, num: 3, code: "VER", name: "Max Verstappen", team: "Red Bull Racing", tire: "M", tireAge: 1, wear: 3, gap: "+0.000s", gapSec: 0, interval: "+0.000s", pits: 0 },
+  ];
+
+  const pitResult = executePitStopOnGrid({
+    prevDrivers: unsetGrid,
+    driverCode: "NOR",
+    targetCompound: "H",
+    pitLossSec: 21.5,
+    pitTimer: "2.3s",
+    lap: 1,
+  });
+  assert.equal(pitResult.finalGrid[0].code, "LEC");
+  assert.equal(pitResult.finalGrid[0].gap, "LEADER");
+  const pittedNor = pitResult.finalGrid.find((d) => d.code === "NOR");
+  assert.equal(pittedNor.tire, "H");
+  assert.equal(pittedNor.pits, 1);
+  assert.equal(pittedNor.pitState, "IN PIT");
+  assert.ok(Number.isFinite(pittedNor.gapSec) && pittedNor.gapSec > 15);
+
+  const redTick = simulateLapTick({
+    prevDrivers: pitResult.finalGrid,
+    lap: 12,
+    sessionFlag: "RED",
+    isDriverInTeam: isDriverBelongingToTeam,
+  });
+  assert.deepEqual(redTick.drivers, pitResult.finalGrid);
+
+  const vscTick = simulateLapTick({
+    prevDrivers: unsetGrid.map((d, idx) => ({ ...d, gapSec: idx * 1.2, pushMode: "balanced", s1Num: 25.0, s2Num: 30.0, s3Num: 23.5 })),
+    lap: 15,
+    maxLaps: 58,
+    pitLossGreen: 22.0,
+    sessionFlag: "VSC",
+    playerTeam: "McLaren",
+    plannedStrategies: [
+      { driverCode: "NOR", lap: 15, targetCompound: "H", applied: false },
+      { driverCode: "LEC", lap: 15, targetCompound: "S", applied: false },
+    ],
+    isDriverInTeam: isDriverBelongingToTeam,
+  });
+  assert.equal(vscTick.completedPlanNotifications.length, 2);
+  assert.equal(vscTick.pittedInfo?.code, "NOR");
+  assert.equal(vscTick.drivers.filter((d) => d.pitState === "IN PIT").length, 2);
+  const vscLossMatch = (vscTick.pittedInfo?.stopDuration || "").match(/([\d.]+)s pit loss/);
+  assert.ok(vscLossMatch && parseFloat(vscLossMatch[1]) < 18);
 });

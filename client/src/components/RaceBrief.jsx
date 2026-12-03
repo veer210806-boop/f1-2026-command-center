@@ -41,9 +41,9 @@ export default function RaceBrief({ circuit, isOpen, onToggle, onNavigate }) {
       {isOpen && <div className="brief-body">
         <div className="brief-metrics" aria-label="Circuit overview">
           <Metric label="Circuit length" value={`${circuit?.length_km || 5.278} km`} detail={`${circuit?.corners || 14} corners`} />
-          <Metric label="Race distance" value={`${circuit?.laps || 58} laps`} detail={`${circuit?.drs_zones || 3} DRS zones`} />
+          <Metric label="Race distance" value={`${circuit?.laps || 58} laps`} detail={`${circuit?.drs_zones || 3} Active Aero zones`} />
           <Metric label="Track state" value={(circuit?.tire_wear || "medium").toUpperCase()} detail={`Green pit delta +${circuit?.pit_loss_green || 23}s`} />
-          <Metric label="Conditions" value={`${weather.air_temp || 23}°C`} detail={`${weather.rain_chance || 10}% rain risk`} />
+          <Metric label="Conditions" value={`${weather.air_temp ?? 23}°C`} detail={`${weather.rain_chance ?? 10}% rain risk`} />
         </div>
         <div className="brief-insight">
           <div><span>Engineer’s note</span><p>{weather.condition || "Dry running expected"}. Watch the pit delta and tyre window before committing to an undercut.</p></div>

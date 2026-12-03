@@ -224,31 +224,33 @@ export const GRAND_PRIX_CONFIGS = {
     ]
   },
 
-  // Round 07: EMILIA ROMAGNA GP (Imola)
-  emilia_romagna: {
+  // Round 07: CANADIAN GP (Montreal)
+  canada: {
     round: 7,
-    name: "Emilia Romagna Grand Prix",
-    laps: 63,
-    poleTime: "1:14.746",
-    poleDriver: "LEC",
+    name: "Canadian Grand Prix",
+    laps: 70,
+    poleTime: "1:11.960",
+    poleDriver: "HAM",
     grid: [
-      "LEC", "VER", "NOR", "HAM", "RUS", "PIA", "SAI", "ALO", "ANT", "HAD",
-      "ALB", "HUL", "STR", "GAS", "OCO", "PER", "LAW", "BEA", "BOR", "BOT",
+      "HAM", "VER", "RUS", "NOR", "LEC", "PIA", "ALO", "ALB", "SAI", "ANT",
+      "HAD", "STR", "HUL", "GAS", "OCO", "PER", "LAW", "BEA", "BOT", "BOR",
       "COL", "LIN"
     ],
     lap1Scramble: [
-      { winner: "NOR", loser: "VER", pos: 2, reason: "Tamburello Chicane Sweep" },
-      { winner: "RUS", loser: "HAM", pos: 4, reason: "Villeneuve Chicane" },
-      { winner: "SAI", loser: "PIA", pos: 6, reason: "Tosa Hairpin Dive" },
-      { winner: "ANT", loser: "ALO", pos: 8, reason: "Piratella Entry" },
-      { winner: "STR", loser: "HUL", pos: 12, reason: "Acque Minerali Outbraking" },
-      { winner: "PER", loser: "OCO", pos: 15, reason: "Variante Alta Curb Ride" },
+      { winner: "RUS", loser: "VER", pos: 2, reason: "Senna 'S' Turn 1-2 Flip" },
+      { winner: "LEC", loser: "NOR", pos: 4, reason: "Turn 3 Outside Grip" },
+      { winner: "ALB", loser: "ALO", pos: 7, reason: "Turn 8-9 Chicane Dive" },
+      { winner: "SAI", loser: "ALO", pos: 8, reason: "Hairpin Traction Drive" },
+      { winner: "STR", loser: "HAD", pos: 11, reason: "Casino Straight Slipstream" },
+      { winner: "PER", loser: "OCO", pos: 15, reason: "Turn 10 Hairpin" },
+      { winner: "BOT", loser: "BEA", pos: 18, reason: "Wall of Champions Entry" },
     ],
     raceMoments: [
-      { lap: 11, overtakes: [{ winner: "VER", loser: "NOR", pos: 2, reason: "Tamburello DRS Strike" }] },
-      { lap: 22, pits: [{ driver: "LEC", compound: "H" }, { driver: "VER", compound: "H" }] },
-      { lap: 35, overtakes: [{ winner: "VER", loser: "LEC", pos: 1, reason: "Rivazza Exit Drag" }] },
-      { lap: 51, overtakes: [{ winner: "HAM", loser: "RUS", pos: 4, reason: "Tamburello Inside Lunge" }] },
+      { lap: 8, overtakes: [{ winner: "VER", loser: "RUS", pos: 2, reason: "Casino Straight 340km/h Active Aero" }] },
+      { lap: 15, overtakes: [{ winner: "NOR", loser: "LEC", pos: 4, reason: "Turn 13 Wall of Champions Entry" }] },
+      { lap: 24, pits: [{ driver: "HAM", compound: "H" }, { driver: "VER", compound: "H" }] },
+      { lap: 42, overtakes: [{ winner: "VER", loser: "HAM", pos: 1, reason: "Hairpin Exit Acceleration" }] },
+      { lap: 56, overtakes: [{ winner: "NOR", loser: "RUS", pos: 3, reason: "Casino Straight Override Sweep" }] },
     ]
   },
 
@@ -281,10 +283,10 @@ export const GRAND_PRIX_CONFIGS = {
     ]
   },
 
-  // Round 09: SPANISH GP (Barcelona)
+  // Round 09: BARCELONA-CATALUNYA GP (Montmeló)
   spain: {
     round: 9,
-    name: "Spanish Grand Prix",
+    name: "Barcelona-Catalunya Grand Prix",
     laps: 66,
     poleTime: "1:11.383",
     poleDriver: "NOR",
@@ -302,47 +304,17 @@ export const GRAND_PRIX_CONFIGS = {
       { winner: "PER", loser: "OCO", pos: 15, reason: "Turn 1 Late Lunge" },
     ],
     raceMoments: [
-      { lap: 5, overtakes: [{ winner: "VER", loser: "NOR", pos: 1, reason: "Turn 1 DRS Flyby" }] },
+      { lap: 5, overtakes: [{ winner: "VER", loser: "NOR", pos: 1, reason: "Turn 1 X-Mode Flyby" }] },
       { lap: 19, pits: [{ driver: "RUS", compound: "M" }, { driver: "LEC", compound: "M" }] },
       { lap: 22, pits: [{ driver: "VER", compound: "H" }, { driver: "NOR", compound: "M" }] },
       { lap: 38, overtakes: [{ winner: "NOR", loser: "VER", pos: 1, reason: "Turn 1 Fresh Mediums Charge" }] },
-      { lap: 48, overtakes: [{ winner: "HAM", loser: "PIA", pos: 4, reason: "Turn 1 DRS Pass" }] },
+      { lap: 48, overtakes: [{ winner: "HAM", loser: "PIA", pos: 4, reason: "Turn 1 Override Pass" }] },
     ]
   },
 
-  // Round 10: CANADIAN GP (Montreal) — Variable Weather / Hamilton Street Magic
-  canada: {
-    round: 10,
-    name: "Canadian Grand Prix",
-    laps: 70,
-    poleTime: "1:11.960",
-    poleDriver: "HAM",
-    grid: [
-      "HAM", "VER", "RUS", "NOR", "LEC", "PIA", "ALO", "ALB", "SAI", "ANT",
-      "HAD", "STR", "HUL", "GAS", "OCO", "PER", "LAW", "BEA", "BOT", "BOR",
-      "COL", "LIN"
-    ],
-    lap1Scramble: [
-      { winner: "RUS", loser: "VER", pos: 2, reason: "Senna 'S' Turn 1-2 Flip" },
-      { winner: "LEC", loser: "NOR", pos: 4, reason: "Turn 3 Outside Grip" },
-      { winner: "ALB", loser: "ALO", pos: 7, reason: "Turn 8-9 Chicane Dive" },
-      { winner: "SAI", loser: "ALO", pos: 8, reason: "Hairpin Traction Drive" },
-      { winner: "STR", loser: "HAD", pos: 11, reason: "Casino Straight Slipstream" },
-      { winner: "PER", loser: "OCO", pos: 15, reason: "Turn 10 Hairpin" },
-      { winner: "BOT", loser: "BEA", pos: 18, reason: "Wall of Champions Entry" },
-    ],
-    raceMoments: [
-      { lap: 8, overtakes: [{ winner: "VER", loser: "RUS", pos: 2, reason: "Casino Straight 340km/h DRS" }] },
-      { lap: 15, overtakes: [{ winner: "NOR", loser: "LEC", pos: 4, reason: "Turn 13 Wall of Champions Entry" }] },
-      { lap: 24, pits: [{ driver: "HAM", compound: "H" }, { driver: "VER", compound: "H" }] },
-      { lap: 42, overtakes: [{ winner: "VER", loser: "HAM", pos: 1, reason: "Hairpin Exit Acceleration" }] },
-      { lap: 56, overtakes: [{ winner: "NOR", loser: "RUS", pos: 3, reason: "Casino Straight DRS Sweep" }] },
-    ]
-  },
-
-  // Round 11: AUSTRIAN GP (Red Bull Ring)
+  // Round 10: AUSTRIAN GP (Red Bull Ring)
   austria: {
-    round: 11,
+    round: 10,
     name: "Austrian Grand Prix",
     laps: 71,
     poleTime: "1:04.314",
@@ -362,17 +334,17 @@ export const GRAND_PRIX_CONFIGS = {
       { winner: "LAW", loser: "OCO", pos: 15, reason: "Turn 4 Slipstream" },
     ],
     raceMoments: [
-      { lap: 4, overtakes: [{ winner: "NOR", loser: "RUS", pos: 2, reason: "Turn 3 DRS Dive" }] },
+      { lap: 4, overtakes: [{ winner: "NOR", loser: "RUS", pos: 2, reason: "Turn 3 Override Dive" }] },
       { lap: 14, overtakes: [{ winner: "NOR", loser: "VER", pos: 1, reason: "Turn 4 Outside Hold" }] },
       { lap: 21, pits: [{ driver: "NOR", compound: "H" }, { driver: "VER", compound: "H" }] },
-      { lap: 48, overtakes: [{ winner: "VER", loser: "NOR", pos: 1, reason: "Turn 3 Switchback Collision Avoidance" }] },
-      { lap: 60, overtakes: [{ winner: "RUS", loser: "PIA", pos: 3, reason: "Turn 4 DRS Lunge" }] },
+      { lap: 48, overtakes: [{ winner: "VER", loser: "NOR", pos: 1, reason: "Turn 3 Switchback" }] },
+      { lap: 60, overtakes: [{ winner: "RUS", loser: "PIA", pos: 3, reason: "Turn 4 X-Mode Lunge" }] },
     ]
   },
 
-  // Round 12: BRITISH GP (Silverstone) — Epic British Duel (NOR vs HAM vs RUS)
-  great_britain: {
-    round: 12,
+  // Round 11: BRITISH GP (Silverstone) — Epic British Duel (NOR vs HAM vs RUS)
+  silverstone: {
+    round: 11,
     name: "British Grand Prix",
     laps: 52,
     poleTime: "1:25.819",
@@ -392,17 +364,17 @@ export const GRAND_PRIX_CONFIGS = {
       { winner: "PER", loser: "OCO", pos: 16, reason: "Club Corner Drag" },
     ],
     raceMoments: [
-      { lap: 6, overtakes: [{ winner: "NOR", loser: "HAM", pos: 1, reason: "Stowe Turn 15 DRS Dive" }] },
+      { lap: 6, overtakes: [{ winner: "NOR", loser: "HAM", pos: 1, reason: "Stowe Turn 15 X-Mode Dive" }] },
       { lap: 18, pits: [{ driver: "HAM", compound: "H" }, { driver: "RUS", compound: "H" }] },
       { lap: 20, pits: [{ driver: "NOR", compound: "H" }, { driver: "VER", compound: "H" }] },
-      { lap: 34, overtakes: [{ winner: "VER", loser: "HAM", pos: 2, reason: "Hangar Straight DRS" }] },
+      { lap: 34, overtakes: [{ winner: "VER", loser: "HAM", pos: 2, reason: "Hangar Straight MGU-K Override" }] },
       { lap: 44, overtakes: [{ winner: "PIA", loser: "LEC", pos: 5, reason: "Maggotts-Becketts Complex" }] },
     ]
   },
 
-  // Round 13: BELGIAN GP (Spa-Francorchamps)
+  // Round 12: BELGIAN GP (Spa-Francorchamps)
   belgium: {
-    round: 13,
+    round: 12,
     name: "Belgian Grand Prix",
     laps: 44,
     poleTime: "1:43.665",
@@ -430,9 +402,9 @@ export const GRAND_PRIX_CONFIGS = {
     ]
   },
 
-  // Round 14: HUNGARIAN GP (Hungaroring)
+  // Round 13: HUNGARIAN GP (Hungaroring)
   hungary: {
-    round: 14,
+    round: 13,
     name: "Hungarian Grand Prix",
     laps: 70,
     poleTime: "1:15.227",
@@ -454,14 +426,14 @@ export const GRAND_PRIX_CONFIGS = {
       { lap: 12, overtakes: [{ winner: "PIA", loser: "NOR", pos: 1, reason: "Turn 1 Outside Switchback" }] },
       { lap: 23, pits: [{ driver: "NOR", compound: "H" }, { driver: "LEC", compound: "H" }] },
       { lap: 25, pits: [{ driver: "PIA", compound: "H" }, { driver: "VER", compound: "H" }] },
-      { lap: 45, overtakes: [{ winner: "HAM", loser: "RUS", pos: 5, reason: "Turn 1 DRS Pass" }] },
+      { lap: 45, overtakes: [{ winner: "HAM", loser: "RUS", pos: 5, reason: "Turn 1 Override Pass" }] },
       { lap: 62, overtakes: [{ winner: "VER", loser: "LEC", pos: 3, reason: "Turn 2 Traction Drive" }] },
     ]
   },
 
-  // Round 15: DUTCH GP (Zandvoort)
+  // Round 14: DUTCH GP (Zandvoort)
   netherlands: {
-    round: 15,
+    round: 14,
     name: "Dutch Grand Prix",
     laps: 72,
     poleTime: "1:09.673",
@@ -480,7 +452,7 @@ export const GRAND_PRIX_CONFIGS = {
       { winner: "PER", loser: "BEA", pos: 17, reason: "Tarzan Corner Dive" },
     ],
     raceMoments: [
-      { lap: 7, overtakes: [{ winner: "VER", loser: "NOR", pos: 1, reason: "Arie Luyendyk Banking DRS Launch" }] },
+      { lap: 7, overtakes: [{ winner: "VER", loser: "NOR", pos: 1, reason: "Arie Luyendyk Banking X-Mode Launch" }] },
       { lap: 25, pits: [{ driver: "NOR", compound: "H" }, { driver: "RUS", compound: "H" }] },
       { lap: 28, pits: [{ driver: "VER", compound: "H" }, { driver: "PIA", compound: "H" }] },
       { lap: 49, overtakes: [{ winner: "HAM", loser: "RUS", pos: 5, reason: "Tarzan Corner Dive" }] },
@@ -488,9 +460,9 @@ export const GRAND_PRIX_CONFIGS = {
     ]
   },
 
-  // Round 16: ITALIAN GP (Monza) — Straight-line Rocket Exception (Williams in Q3 Row 2!)
+  // Round 15: ITALIAN GP (Monza) — Straight-line Rocket Exception (Williams in Q3 Row 2!)
   monza: {
-    round: 16,
+    round: 15,
     name: "Italian Grand Prix",
     laps: 53,
     poleTime: "1:19.301",
@@ -516,6 +488,34 @@ export const GRAND_PRIX_CONFIGS = {
       { lap: 21, pits: [{ driver: "VER", compound: "H" }, { driver: "NOR", compound: "H" }] },
       { lap: 38, overtakes: [{ winner: "LEC", loser: "VER", pos: 1, reason: "Curva Grande Tifosi Roar" }] },
       { lap: 47, overtakes: [{ winner: "HAM", loser: "ALB", pos: 6, reason: "Variante del Rettifilo" }] },
+    ]
+  },
+
+  // Round 16: SPANISH GP (Madrid* — Inaugural Madring Street Circuit)
+  madrid: {
+    round: 16,
+    name: "Spanish Grand Prix (Madrid*)",
+    laps: 57,
+    poleTime: "1:21.480",
+    poleDriver: "NOR",
+    grid: [
+      "NOR", "LEC", "VER", "SAI", "PIA", "RUS", "HAM", "ALO", "ANT", "HAD",
+      "ALB", "HUL", "GAS", "STR", "OCO", "BEA", "LAW", "PER", "BOT", "BOR",
+      "COL", "LIN"
+    ],
+    lap1Scramble: [
+      { winner: "LEC", loser: "NOR", pos: 1, reason: "IFEMA Turn 1 Late-Brake Cutback" },
+      { winner: "SAI", loser: "VER", pos: 3, reason: "Home Crowd Valdebebas Banking Tow" },
+      { winner: "ALO", loser: "HAM", pos: 7, reason: "La Monumental Banked Corner Sweep" },
+      { winner: "ANT", loser: "HAD", pos: 9, reason: "Exhibition Straight Slipstream" },
+      { winner: "ALB", loser: "HUL", pos: 11, reason: "Chicane Exit Traction" },
+    ],
+    raceMoments: [
+      { lap: 6, overtakes: [{ winner: "NOR", loser: "LEC", pos: 1, reason: "IFEMA Main Straight X-Mode Pass" }] },
+      { lap: 19, pits: [{ driver: "SAI", compound: "H" }, { driver: "VER", compound: "H" }] },
+      { lap: 22, pits: [{ driver: "NOR", compound: "H" }, { driver: "LEC", compound: "H" }] },
+      { lap: 37, overtakes: [{ winner: "SAI", loser: "LEC", pos: 2, reason: "Valdebebas 24% Banked Override" }] },
+      { lap: 49, overtakes: [{ winner: "VER", loser: "LEC", pos: 3, reason: "Turn 13 Late Braking" }] },
     ]
   },
 
@@ -582,7 +582,7 @@ export const GRAND_PRIX_CONFIGS = {
   },
 
   // Round 19: UNITED STATES GP (COTA Austin)
-  united_states: {
+  austin: {
     round: 19,
     name: "United States Grand Prix",
     laps: 56,
@@ -759,28 +759,48 @@ export const GRAND_PRIX_CONFIGS = {
   },
 };
 
+const CIRCUIT_ID_ALIASES = {
+  melbourne: "australia",
+  imola: "monza",
+  emilia_romagna: "monza",
+  barcelona: "spain",
+  great_britain: "silverstone",
+  uk: "silverstone",
+  spa: "belgium",
+  zandvoort: "netherlands",
+  italy: "monza",
+  baku: "azerbaijan",
+  united_states: "austin",
+  cota: "austin",
+  interlagos: "brazil",
+  vegas: "las_vegas",
+  lasvegas: "las_vegas",
+  lusail: "qatar",
+  yas_marina: "abu_dhabi",
+};
+
 // ── GET OR FALLBACK CONFIG BY CIRCUIT ID OR ROUND NUMBER ──────────────
-export function getGrandPrixConfig(circuitIdOrRound) {
-  if (!circuitIdOrRound) return GRAND_PRIX_CONFIGS.australia;
-
+export function resolveGrandPrixKey(circuitIdOrRound) {
+  if (!circuitIdOrRound) return "australia";
   if (typeof circuitIdOrRound === "number") {
-    const found = Object.values(GRAND_PRIX_CONFIGS).find((cfg) => cfg.round === circuitIdOrRound);
-    if (found) return found;
+    const entry = Object.entries(GRAND_PRIX_CONFIGS).find(([, cfg]) => cfg.round === circuitIdOrRound);
+    if (entry) return entry[0];
   }
-
-  const key = String(circuitIdOrRound).toLowerCase().trim().replace(/-/g, "_");
-  if (GRAND_PRIX_CONFIGS[key]) return GRAND_PRIX_CONFIGS[key];
-
-  // Try matching substring in keys
+  const rawKey = String(circuitIdOrRound).toLowerCase().trim().replace(/[-\s]/g, "_");
+  const key = CIRCUIT_ID_ALIASES[rawKey] || rawKey;
+  if (GRAND_PRIX_CONFIGS[key]) return key;
   const partial = Object.keys(GRAND_PRIX_CONFIGS).find((k) => key.includes(k) || k.includes(key));
-  if (partial) return GRAND_PRIX_CONFIGS[partial];
+  return partial || "australia";
+}
 
-  return GRAND_PRIX_CONFIGS.australia;
+export function getGrandPrixConfig(circuitIdOrRound) {
+  return GRAND_PRIX_CONFIGS[resolveGrandPrixKey(circuitIdOrRound)] || GRAND_PRIX_CONFIGS.australia;
 }
 
 // ── GENERATE COMPLETE RACE PROGRESSION & TOUR-PAR-TOUR MATRIX ─────────
 export function generateRaceWeekendData(circuitIdOrRound, customMaxLaps) {
-  const cfg = getGrandPrixConfig(circuitIdOrRound);
+  const resolvedKey = resolveGrandPrixKey(circuitIdOrRound);
+  const cfg = GRAND_PRIX_CONFIGS[resolvedKey] || GRAND_PRIX_CONFIGS.australia;
   const maxLaps = customMaxLaps || cfg.laps || 58;
 
   const startingGrid = [...cfg.grid];
@@ -950,7 +970,7 @@ export function generateRaceWeekendData(circuitIdOrRound, customMaxLaps) {
   });
 
   return {
-    circuitId: cfg.name,
+    circuitId: resolvedKey,
     round: cfg.round,
     grandPrixName: cfg.name,
     maxLaps,

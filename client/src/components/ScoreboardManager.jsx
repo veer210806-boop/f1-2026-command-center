@@ -5,7 +5,7 @@
 // ============================================================
 
 import React, { useState, useMemo } from "react";
-import { computeChampionshipStandings } from "../utils/scoreboardEngine";
+import { computeChampionshipStandings, normalizeTeamName } from "../utils/scoreboardEngine";
 import { getDriverFaceUrl, getTeamLogo, DRIVER_PHOTOS } from "../data/f1MediaAssets2026";
 import { CONSTRUCTORS_2026 } from "../data/constructors2026";
 import { f1Audio } from "../utils/f1AudioEngine";
@@ -50,8 +50,9 @@ export default function ScoreboardManager({
   const currentRoundNum = selectedCircuit?.round || 1;
   const isCurrentRoundRecorded = Boolean(seasonData?.completedRounds?.[selectedCircuit?.circuit_id]);
 
-  const playerTeamObj = CONSTRUCTORS_2026.find((c) => c.id === playerTeam) || CONSTRUCTORS_2026[0];
-  const playerTeamLogo = getTeamLogo(playerTeam);
+  const normPlayerTeam = normalizeTeamName(playerTeam);
+  const playerTeamObj = CONSTRUCTORS_2026.find((c) => c.id === normPlayerTeam) || CONSTRUCTORS_2026[0];
+  const playerTeamLogo = getTeamLogo(normPlayerTeam);
 
   return (
     <div
@@ -192,13 +193,13 @@ export default function ScoreboardManager({
           <button
             type="button"
             onClick={() => {
-              const isCon = activeView === "constructors";
+              const isCon = activeView === "constructors" || (activeView === "matrix" && matrixFilter === "constructors");
               const headers = isCon
                 ? ["Pos", "Team", "PowerUnit", "Points", "Wins", "Podiums"]
-                : ["Pos", "Code", "Driver", "Team", "Points", "Wins", "Podiums", "FastestLaps"];
+                : ["Pos", "Code", "Driver", "Team", "Points", "Wins", "Podiums"];
               const rows = isCon
                 ? constructorStandings.map((c, idx) => [idx + 1, c.name, c.powerUnit || "", c.points, c.wins || 0, c.podiums || 0])
-                : driverStandings.map((d, idx) => [idx + 1, d.code, d.name, d.team, d.points, d.wins || 0, d.podiums || 0, d.fastestLaps || 0]);
+                : driverStandings.map((d, idx) => [idx + 1, d.code, d.name, d.team, d.points, d.wins || 0, d.podiums || 0]);
               downloadCsvFile(`gp_2026_${isCon ? "constructors" : "drivers"}_standings`, headers, rows);
               setExportStatus(`Exported ${rows.length} ${isCon ? "constructor" : "driver"} standings rows`);
             }}
@@ -279,80 +280,9 @@ export default function ScoreboardManager({
             </button>
           )}
 
-          <dialog
-            ref={resetDialogRef}
-            className="gp-native-dialog"
-            closedby="any"
-            aria-labelledby="reset-season-title"
-            style={{
-              maxWidth: "440px",
-              width: "92vw",
-              background: "linear-gradient(180deg, rgba(16, 20, 32, 0.99) 0%, rgba(9, 11, 18, 0.99) 100%)",
-              border: "1px solid rgba(255, 77, 77, 0.4)",
-              borderRadius: "12px",
-              padding: "20px 22px",
-              color: "#ffffff",
-              boxShadow: "0 20px 60px rgba(0, 0, 0, 0.85)",
-            }}
-          >
-            {isResetConfirmOpen && (
-              <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-                <h1
-                  id="reset-season-title"
-                  style={{ margin: 0, fontFamily: "'Orbitron', monospace", fontSize: "0.95rem", fontWeight: "900", color: "#ffffff" }}
-                >
-                  RESET CHAMPIONSHIP STANDINGS?
-                </h1>
-                <p style={{ margin: 0, fontSize: "0.84rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
-                  This clears all recorded Grand Prix points and resets the World Championship scoreboard back to 0 for Round 1.
-                </p>
-                <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "4px" }}>
-                  <button
-                    type="button"
-                    autoFocus
-                    onClick={() => setIsResetConfirmOpen(false)}
-                    style={{
-                      background: "rgba(255,255,255,0.08)",
-                      border: "1px solid rgba(255,255,255,0.2)",
-                      color: "#ffffff",
-                      padding: "7px 14px",
-                      borderRadius: "6px",
-                      fontFamily: "'Orbitron', monospace",
-                      fontSize: "0.72rem",
-                      fontWeight: "800",
-                      cursor: "pointer",
-                    }}
-                  >
-                    CANCEL
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      f1Audio.playRadioBeep();
-                      setIsResetConfirmOpen(false);
-                      onResetSeasonCampaign();
-                    }}
-                    style={{
-                      background: "linear-gradient(135deg, var(--neon-red) 0%, #b3001e 100%)",
-                      border: "none",
-                      color: "#ffffff",
-                      padding: "7px 14px",
-                      borderRadius: "6px",
-                      fontFamily: "'Orbitron', monospace",
-                      fontSize: "0.72rem",
-                      fontWeight: "900",
-                      cursor: "pointer",
-                    }}
-                  >
-                    RESET TO 0 PTS
-                  </button>
-                </div>
-              </div>
-            )}
-          </dialog>
-
           {onGoToPitWall && (
             <button
+              type="button"
               onClick={() => {
                 f1Audio.playRadioBeep();
                 onGoToPitWall();
@@ -395,8 +325,10 @@ export default function ScoreboardManager({
         <div
           style={{
             background: "linear-gradient(135deg, rgba(20, 26, 40, 0.85) 0%, rgba(12, 16, 26, 0.95) 100%)",
-            border: "1px solid rgba(255, 215, 0, 0.35)",
             borderTop: "3px solid #ffd700",
+            borderRight: "1px solid rgba(255, 215, 0, 0.35)",
+            borderBottom: "1px solid rgba(255, 215, 0, 0.35)",
+            borderLeft: "1px solid rgba(255, 215, 0, 0.35)",
             borderRadius: "12px",
             padding: "14px 16px",
             display: "flex",
@@ -407,7 +339,7 @@ export default function ScoreboardManager({
         >
           {leaderDriver && (
             <img
-              src={getDriverFaceUrl(leaderDriver.code, DRIVER_PHOTOS[leaderDriver.num])}
+              src={getDriverFaceUrl(leaderDriver.code, DRIVER_PHOTOS[leaderDriver.code])}
               alt={leaderDriver.name}
               style={{
                 width: "52px",
@@ -443,8 +375,10 @@ export default function ScoreboardManager({
         <div
           style={{
             background: "linear-gradient(135deg, rgba(20, 26, 40, 0.85) 0%, rgba(12, 16, 26, 0.95) 100%)",
-            border: `1px solid ${leaderConstructor?.color || "var(--neon-cyan)"}55`,
             borderTop: `3px solid ${leaderConstructor?.color || "var(--neon-cyan)"}`,
+            borderRight: `1px solid ${leaderConstructor?.color || "var(--neon-cyan)"}55`,
+            borderBottom: `1px solid ${leaderConstructor?.color || "var(--neon-cyan)"}55`,
+            borderLeft: `1px solid ${leaderConstructor?.color || "var(--neon-cyan)"}55`,
             borderRadius: "12px",
             padding: "14px 16px",
             display: "flex",
@@ -497,8 +431,10 @@ export default function ScoreboardManager({
         <div
           style={{
             background: "linear-gradient(135deg, rgba(20, 26, 40, 0.85) 0%, rgba(12, 16, 26, 0.95) 100%)",
-            border: `1px solid ${playerTeamObj.color || "var(--neon-red)"}55`,
             borderTop: `3px solid ${playerTeamObj.color || "var(--neon-red)"}`,
+            borderRight: `1px solid ${playerTeamObj.color || "var(--neon-red)"}55`,
+            borderBottom: `1px solid ${playerTeamObj.color || "var(--neon-red)"}55`,
+            borderLeft: `1px solid ${playerTeamObj.color || "var(--neon-red)"}55`,
             borderRadius: "12px",
             padding: "14px 16px",
             display: "flex",
@@ -512,8 +448,8 @@ export default function ScoreboardManager({
               width: "52px",
               height: "52px",
               borderRadius: "10px",
-              background: `rgba(${playerTeamObj.color === "#E8002D" ? "232,0,45" : "54,113,232"}, 0.15)`,
-              border: `1px solid ${playerTeamObj.color}44`,
+              background: `${playerTeamObj.color || "#E8002D"}24`,
+              border: `1px solid ${playerTeamObj.color || "#E8002D"}44`,
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
@@ -548,8 +484,10 @@ export default function ScoreboardManager({
         <div
           style={{
             background: "linear-gradient(135deg, rgba(20, 26, 40, 0.85) 0%, rgba(12, 16, 26, 0.95) 100%)",
-            border: "1px solid rgba(0, 230, 118, 0.35)",
             borderTop: "3px solid var(--neon-green)",
+            borderRight: "1px solid rgba(0, 230, 118, 0.35)",
+            borderBottom: "1px solid rgba(0, 230, 118, 0.35)",
+            borderLeft: "1px solid rgba(0, 230, 118, 0.35)",
             borderRadius: "12px",
             padding: "14px 16px",
             display: "flex",
@@ -582,7 +520,9 @@ export default function ScoreboardManager({
               🏁 2026 CAMPAIGN CALENDAR
             </div>
             <div style={{ fontFamily: "'Orbitron', monospace", fontSize: "0.95rem", fontWeight: "900", color: "#ffffff", marginTop: "2px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              {totalRoundsCompleted > 0 ? `Completed: R01 to R${String(totalRoundsCompleted).padStart(2, '0')}` : "Season Round 1 Ready"}
+              {totalRoundsCompleted > 0
+                ? `Completed: ${completedRoundsList.map((r) => `R${String(r.round).padStart(2, "0")}`).join(" · ")}`
+                : "Season Round 1 Ready"}
             </div>
             <div style={{ fontSize: "0.72rem", color: "var(--text-secondary)", marginTop: "4px" }}>
               Active Track: <strong style={{ color: "var(--neon-cyan)" }}>{currentGpName}</strong>
@@ -674,8 +614,11 @@ export default function ScoreboardManager({
           border: "1px solid rgba(255, 255, 255, 0.08)",
         }}
       >
-        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+        <div role="tablist" aria-label="Championship views" style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeView === "drivers"}
             onClick={() => {
               f1Audio.playRadioBeep();
               setActiveView("drivers");
@@ -702,6 +645,9 @@ export default function ScoreboardManager({
           </button>
 
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeView === "constructors"}
             onClick={() => {
               f1Audio.playRadioBeep();
               setActiveView("constructors");
@@ -728,6 +674,9 @@ export default function ScoreboardManager({
           </button>
 
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeView === "matrix"}
             onClick={() => {
               f1Audio.playRadioBeep();
               setActiveView("matrix");
@@ -757,6 +706,8 @@ export default function ScoreboardManager({
         {activeView === "matrix" && (
           <div style={{ display: "flex", gap: "6px" }}>
             <button
+              type="button"
+              aria-pressed={matrixFilter === "drivers"}
               onClick={() => setMatrixFilter("drivers")}
               style={{
                 background: matrixFilter === "drivers" ? "rgba(255,255,255,0.18)" : "transparent",
@@ -773,6 +724,8 @@ export default function ScoreboardManager({
               22 DRIVERS
             </button>
             <button
+              type="button"
+              aria-pressed={matrixFilter === "constructors"}
               onClick={() => setMatrixFilter("constructors")}
               style={{
                 background: matrixFilter === "constructors" ? "rgba(255,255,255,0.18)" : "transparent",
@@ -882,7 +835,7 @@ export default function ScoreboardManager({
                 {driverStandings.map((d, index) => {
                   const isUserDriver = d.isPlayerTeam;
                   const medalColor = d.rank === 1 ? "#ffd700" : d.rank === 2 ? "#c0c0c0" : d.rank === 3 ? "#cd7f32" : null;
-                  const faceUrl = getDriverFaceUrl(d.code, DRIVER_PHOTOS[d.num]);
+                  const faceUrl = getDriverFaceUrl(d.code, DRIVER_PHOTOS[d.code]);
                   const teamLogo = getTeamLogo(d.team);
 
                   return (
@@ -1569,6 +1522,78 @@ export default function ScoreboardManager({
           </div>
         </div>
       )}
+
+      <dialog
+        ref={resetDialogRef}
+        className="gp-native-dialog"
+        closedby="any"
+        aria-labelledby="reset-season-title"
+        style={{
+          maxWidth: "440px",
+          width: "92vw",
+          background: "linear-gradient(180deg, rgba(16, 20, 32, 0.99) 0%, rgba(9, 11, 18, 0.99) 100%)",
+          border: "1px solid rgba(255, 77, 77, 0.4)",
+          borderRadius: "12px",
+          padding: "20px 22px",
+          color: "#ffffff",
+          boxShadow: "0 20px 60px rgba(0, 0, 0, 0.85)",
+        }}
+      >
+        {isResetConfirmOpen && (
+          <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+            <h2
+              id="reset-season-title"
+              style={{ margin: 0, fontFamily: "'Orbitron', monospace", fontSize: "0.95rem", fontWeight: "900", color: "#ffffff" }}
+            >
+              RESET CHAMPIONSHIP STANDINGS?
+            </h2>
+            <p style={{ margin: 0, fontSize: "0.84rem", color: "var(--text-secondary)", lineHeight: 1.45 }}>
+              This clears all recorded Grand Prix points and resets the World Championship scoreboard back to 0 for Round 1.
+            </p>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "4px" }}>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setIsResetConfirmOpen(false)}
+                style={{
+                  background: "rgba(255,255,255,0.08)",
+                  border: "1px solid rgba(255,255,255,0.2)",
+                  color: "#ffffff",
+                  padding: "7px 14px",
+                  borderRadius: "6px",
+                  fontFamily: "'Orbitron', monospace",
+                  fontSize: "0.72rem",
+                  fontWeight: "800",
+                  cursor: "pointer",
+                }}
+              >
+                CANCEL
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  f1Audio.playRadioBeep();
+                  setIsResetConfirmOpen(false);
+                  onResetSeasonCampaign();
+                }}
+                style={{
+                  background: "linear-gradient(135deg, var(--neon-red) 0%, #b3001e 100%)",
+                  border: "none",
+                  color: "#ffffff",
+                  padding: "7px 14px",
+                  borderRadius: "6px",
+                  fontFamily: "'Orbitron', monospace",
+                  fontSize: "0.72rem",
+                  fontWeight: "900",
+                  cursor: "pointer",
+                }}
+              >
+                RESET TO 0 PTS
+              </button>
+            </div>
+          </div>
+        )}
+      </dialog>
     </div>
   );
 }

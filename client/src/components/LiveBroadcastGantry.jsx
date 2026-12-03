@@ -5,7 +5,7 @@
 // Supports both a sleek 38px Compact Streamline Bar and an
 // Expanded Multi-Tier Cockpit Deck for zero visual clutter.
 // ============================================================
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { f1Audio } from "../utils/f1AudioEngine";
 
 const AUTHENTIC_RADIO_QUOTES = [
@@ -37,11 +37,18 @@ export default function LiveBroadcastGantry({
   const [selectedRadio, setSelectedRadio] = useState(AUTHENTIC_RADIO_QUOTES[0]);
   const [isPlayingRadio, setIsPlayingRadio] = useState(false);
   const [isAudioMuted, setIsAudioMuted] = useState(false);
-  const [incidentTicker, setIncidentTicker] = useState("FIA RACE CONTROL: TRACK ALL CLEAR · DRS ZONES ENABLED");
+  const [incidentTicker, setIncidentTicker] = useState("FIA RACE CONTROL: TRACK ALL CLEAR · ACTIVE AERO ZONES ENABLED");
+  const radioTimerRef = useRef(null);
 
   useEffect(() => {
     f1Audio.setMuted(isAudioMuted);
   }, [isAudioMuted]);
+
+  useEffect(() => {
+    return () => {
+      if (radioTimerRef.current) clearTimeout(radioTimerRef.current);
+    };
+  }, []);
 
   // Handle playing radio
   const handlePlayRadio = (driverObj) => {
@@ -49,7 +56,8 @@ export default function LiveBroadcastGantry({
     setSelectedRadio(target);
     setIsPlayingRadio(true);
     f1Audio.speakRadioMessage(target.name, `${target.code}: ${target.quote}`);
-    setTimeout(() => {
+    if (radioTimerRef.current) clearTimeout(radioTimerRef.current);
+    radioTimerRef.current = setTimeout(() => {
       setIsPlayingRadio(false);
     }, 4500);
   };
@@ -66,14 +74,14 @@ export default function LiveBroadcastGantry({
       f1Audio.playSafetyCarAlert();
       setIncidentTicker("RED FLAG · SESSION SUSPENDED · ALL CARS ENTER PIT LANE IMMEDIATELY");
     } else {
-      setIncidentTicker("TRACK CLEAR · GREEN FLAG IN ALL SECTORS · DRS SYSTEM RE-ENABLED");
+      setIncidentTicker("TRACK CLEAR · GREEN FLAG IN ALL SECTORS · ACTIVE AERO RE-ENABLED");
     }
     if (onFlagChange) onFlagChange(flag);
   };
 
   const handleTriggerBattleOvertake = () => {
     f1Audio.playOvertakeChime();
-    setIncidentTicker(`LEAD OVERTAKE: CAR #3 (VER) PASSED CAR #1 (NOR) INTO TURN 1!`);
+    setIncidentTicker("OVERTAKE OPPORTUNITY TRIGGERED · LIVE POSITION BATTLE IN PROGRESS!");
     if (onTriggerOvertake) onTriggerOvertake();
   };
 
@@ -84,7 +92,9 @@ export default function LiveBroadcastGantry({
       className={`broadcast-gantry ${isExpanded ? "is-expanded" : "is-compact"}`}
       style={{
         background: "linear-gradient(180deg, rgba(16, 20, 32, 0.95) 0%, rgba(10, 13, 20, 0.95) 100%)",
-        border: "1px solid rgba(255, 255, 255, 0.1)",
+        borderTop: "1px solid rgba(255, 255, 255, 0.1)",
+        borderRight: "1px solid rgba(255, 255, 255, 0.1)",
+        borderBottom: "1px solid rgba(255, 255, 255, 0.1)",
         borderLeft: "3px solid var(--neon-cyan)",
         borderRadius: "10px",
         padding: isExpanded ? "12px 16px" : "7px 14px",
@@ -250,9 +260,9 @@ export default function LiveBroadcastGantry({
         {/* Center: Live Radio Transcript Ticker (Clean) */}
         <div className="gantry-radio-ticker" style={{ flex: 1, minWidth: "220px", display: "flex", alignItems: "center", gap: "8px", overflow: "hidden" }}>
           <button
+            type="button"
             onClick={() => handlePlayRadio()}
             style={{
-              all: "unset",
               cursor: "pointer",
               background: "rgba(255,255,255,0.06)",
               padding: "3px 8px",

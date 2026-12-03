@@ -138,13 +138,14 @@ export default function RestartMenuModal({
                 return (
                   <button
                     key={team.id}
+                    type="button"
                     onClick={() => {
                       if (onChangeTeam) onChangeTeam(team.id);
                       handleClose();
                     }}
                     style={{
-                      all: "unset",
                       cursor: "pointer",
+                      textAlign: "left",
                       background: isCurrent
                         ? `linear-gradient(135deg, ${team.color}25 0%, rgba(20,24,36,0.95) 100%)`
                         : "rgba(0, 0, 0, 0.4)",
@@ -243,7 +244,7 @@ export default function RestartMenuModal({
                   <span>SWITCH TO DIFFERENT CONSTRUCTOR</span>
                 </div>
                 <div style={{ fontSize: "0.74rem", color: "var(--text-secondary)", fontFamily: "'Rajdhani', sans-serif", fontWeight: "600", marginTop: "2px" }}>
-                  Keep this race track, but switch your strategy seat to another 2026 constructor.
+                  Start a fresh Round 1 championship campaign with another 2026 constructor.
                 </div>
               </div>
               <span style={{ fontSize: "0.85rem", color: "var(--neon-cyan)", fontWeight: "900" }}>→</span>

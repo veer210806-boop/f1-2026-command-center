@@ -22,18 +22,23 @@ export default function StatsF1LapMatrix({
   onSelectDriver,
   selectedDriverCode,
 }) {
-  const [customHighlightedDriver, setHighlightedDriver] = useState(null);
+  const [highlightOverride, setHighlightOverride] = useState(() => ({
+    base: selectedDriverCode,
+    value: null,
+  }));
   const [viewMode, setViewMode] = useState("matrix"); // "matrix" | "chart"
   const [selectedCell, setSelectedCell] = useState(null);
   const tableContainerRef = useRef(null);
-  const highlightedDriver = customHighlightedDriver || selectedDriverCode || null;
+  const highlightedDriver = selectedDriverCode !== highlightOverride.base
+    ? highlightOverride.value ?? null
+    : highlightOverride.value;
 
-  // Auto-scroll to the latest lap when currentLap updates
+  // Auto-scroll to the latest lap when currentLap updates or returning to matrix view
   useEffect(() => {
-    if (tableContainerRef.current) {
+    if (viewMode === "matrix" && tableContainerRef.current) {
       tableContainerRef.current.scrollLeft = tableContainerRef.current.scrollWidth;
     }
-  }, [currentLap]);
+  }, [currentLap, viewMode]);
 
   // Circuit configuration metadata (pole time, pole driver, laps)
   const circuitConfig = useMemo(() => {
@@ -171,8 +176,10 @@ export default function StatsF1LapMatrix({
         gap: "10px",
         width: "100%",
         background: "rgba(10, 12, 20, 0.98)",
-        border: "1px solid rgba(255, 255, 255, 0.12)",
         borderTop: "2px solid #00d2be",
+        borderRight: "1px solid rgba(255, 255, 255, 0.12)",
+        borderBottom: "1px solid rgba(255, 255, 255, 0.12)",
+        borderLeft: "1px solid rgba(255, 255, 255, 0.12)",
         borderRadius: "8px",
         padding: "12px",
         boxShadow: "0 8px 32px rgba(0,0,0,0.7), 0 0 16px rgba(0, 210, 190, 0.15)",
@@ -314,8 +321,9 @@ export default function StatsF1LapMatrix({
           </button>
           {highlightedDriver && (
             <button
+              type="button"
               className="statsf1-btn"
-              onClick={() => setHighlightedDriver(null)}
+              onClick={() => setHighlightOverride({ base: selectedDriverCode, value: null })}
               style={{ borderColor: "#ffaa00", color: "#ffaa00" }}
             >
               <span>✕</span>
@@ -477,13 +485,15 @@ export default function StatsF1LapMatrix({
         <span style={{ fontSize: "0.62rem", fontFamily: "'Orbitron', monospace", color: "var(--text-dim)", flexShrink: 0 }}>
           HIGHLIGHT:
         </span>
-        {allDriversList.slice(0, 16).map((d) => {
+        {allDriversList.map((d) => {
           const teamCol = TEAM_COLORS[d.team] || { primary: "#888" };
           const isSelected = highlightedDriver === d.code;
           return (
             <button
               key={d.code}
-              onClick={() => setHighlightedDriver(isSelected ? null : d.code)}
+              type="button"
+              aria-pressed={isSelected}
+              onClick={() => setHighlightOverride({ base: selectedDriverCode, value: isSelected ? null : d.code })}
               style={{
                 background: isSelected ? teamCol.primary : "rgba(255, 255, 255, 0.05)",
                 color: isSelected ? (teamCol.text || "#ffffff") : "#d0d5e5",
@@ -693,7 +703,16 @@ export default function StatsF1LapMatrix({
                         >
                           <div
                             className={`statsf1-cell ${isHighlighted ? "active-driver" : ""} ${isDimmed ? "dimmed" : ""}`}
+                            role="button"
+                            tabIndex={0}
+                            aria-label={`Highlight ${driverCode} at Lap ${lapEntry.lap} P${pos}`}
                             onClick={() => handleCellClick(driverCode, lapEntry.lap, pos)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                handleCellClick(driverCode, lapEntry.lap, pos);
+                              }
+                            }}
                             title={`Lap ${lapEntry.lap} · P${pos}: ${driverCode} (${driverObj.team})${overtake ? ` · ${overtake.reason || "Overtake"}` : ""}`}
                             style={{
                               background: teamColor.primary,

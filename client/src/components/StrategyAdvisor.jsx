@@ -4,9 +4,9 @@
 // LEFT: Stint Architect, Dynamic Lap Sliders & Tactical Pit Orders
 // RIGHT: Live Re-Entry Radar, Traffic Projection & Tire Garage
 // ============================================================
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import { getDriverFaceUrl, DRIVER_PHOTOS } from "../data/f1MediaAssets2026";
-import { CONSTRUCTORS_2026 } from "../data/constructors2026";
+import { CONSTRUCTORS_2026, isDriverBelongingToTeam } from "../data/constructors2026";
 import { f1Audio } from "../utils/f1AudioEngine";
 import { calculateAutoFuelPrediction } from "../utils/fuelPredictionEngine";
 
@@ -96,17 +96,7 @@ export default function StrategyAdvisor({
 
   // Team drivers
   const teamDrivers = useMemo(() => {
-    const p = (playerTeam || "").toLowerCase();
-    const filtered = drivers.filter(
-      (d) =>
-        d.team &&
-        (d.team.toLowerCase().includes(p) ||
-          p.includes(d.team.toLowerCase()) ||
-          (p.includes("red") && d.team.toLowerCase().includes("red")) ||
-          (p.includes("audi") && d.team.toLowerCase().includes("sauber")) ||
-          (p.includes("sauber") && d.team.toLowerCase().includes("audi")) ||
-          (p.includes("bulls") && d.team.toLowerCase().includes("bulls")))
-    );
+    const filtered = drivers.filter((d) => isDriverBelongingToTeam(d, playerTeam));
     if (filtered.length > 0) return filtered.slice(0, 2);
     if (currentTeamObj?.drivers) {
       const codes = currentTeamObj.drivers.map((d) => d.code);
@@ -123,8 +113,12 @@ export default function StrategyAdvisor({
     : (teamDrivers[0]?.code || "VER");
 
   const activeDriver = useMemo(() => {
-    return teamDrivers.find((d) => d.code === activeDriverCode) || teamDrivers[0] || drivers[0];
-  }, [teamDrivers, activeDriverCode, drivers]);
+    return (
+      teamDrivers.find((d) => d.code === activeDriverCode) ||
+      teamDrivers[0] ||
+      drivers[0] || { code: "LEC", num: 16, name: "Charles Leclerc", team: playerTeam, tire: "M", tireAge: 0, wear: 4, pits: 0 }
+    );
+  }, [teamDrivers, activeDriverCode, drivers, playerTeam]);
 
   // Current driver's plan from App.jsx props
   const driverPlanEntry = driverPlans[activeDriverCode];
@@ -139,15 +133,33 @@ export default function StrategyAdvisor({
     pushMode: "balanced",
   }, [driverPlanEntry]);
 
-  const updatePlanField = (field, value) => {
-    if (onUpdateDriverPlan) {
-      onUpdateDriverPlan(activeDriverCode, { [field]: value });
-    }
-  };
-
   // Immediate box selection
   const [instantBoxSetId, setInstantBoxSetId] = useState("H1");
   const [notificationMsg, setNotificationMsg] = useState(null);
+  const notifTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (notifTimerRef.current) clearTimeout(notifTimerRef.current);
+    };
+  }, []);
+
+  const showNotice = (msg, durationMs = 5000) => {
+    setNotificationMsg(msg);
+    if (notifTimerRef.current) clearTimeout(notifTimerRef.current);
+    notifTimerRef.current = setTimeout(() => setNotificationMsg(null), durationMs);
+  };
+
+  const updatePlanField = (fieldOrPatch, value) => {
+    if (!onUpdateDriverPlan) return;
+    const patch = typeof fieldOrPatch === "object" && fieldOrPatch !== null ? fieldOrPatch : { [fieldOrPatch]: value };
+    const nextStops = patch.stopsCount ?? currentPlan.stopsCount;
+    let nextS1 = patch.stop1Lap ?? currentPlan.stop1Lap;
+    let nextS2 = patch.stop2Lap ?? currentPlan.stop2Lap;
+    nextS1 = Math.max(1, Math.min(totalLaps - (nextStops === 2 ? 2 : 1), nextS1));
+    nextS2 = Math.max(nextS1 + 1, Math.min(totalLaps - 1, nextS2));
+    onUpdateDriverPlan(activeDriverCode, { ...patch, stop1Lap: nextS1, stop2Lap: nextS2 });
+  };
 
   const selectedStop1Set = DEFAULT_TIRE_SETS.find((s) => s.id === currentPlan.stop1SetId) || DEFAULT_TIRE_SETS[4];
   const selectedStop2Set = DEFAULT_TIRE_SETS.find((s) => s.id === currentPlan.stop2SetId) || DEFAULT_TIRE_SETS[0];
@@ -183,8 +195,8 @@ export default function StrategyAdvisor({
       const rivalPace = GRID_PACE_DELTAS[d.code] ?? 0.85;
       const rivalSchedule = RIVAL_PIT_SCHEDULE[d.code] || { pitLap: 25, comp: "H" };
 
-      const rivalHasPitted = !isSelf && rivalSchedule.pitLap <= targetPitLap;
-      const pitLossIncurred = rivalHasPitted ? 22.5 : 0;
+      const rivalHasPitted = !isSelf && (d.pits > 0 || rivalSchedule.pitLap <= targetPitLap);
+      const pitLossIncurred = rivalHasPitted && d.pits === 0 ? pitLossDuration : 0;
       const naturalGap = +(targetPitLap * rivalPace).toFixed(2);
       const projectedGap = +(naturalGap + pitLossIncurred).toFixed(2);
 
@@ -284,7 +296,7 @@ export default function StrategyAdvisor({
           label: `Stop 2 @ Lap ${currentPlan.stop2Lap} → Fit ${stop2Set.label}`,
         };
         onAddStrategy(newDirective2);
-        setNotificationMsg(`🔒 STOP 2 LOCKED: #${activeDriver.num} ${activeDriver.code} will box at Lap ${currentPlan.stop2Lap} (${stop2Set.label})!`);
+        showNotice(`🔒 STOP 2 LOCKED: #${activeDriver.num} ${activeDriver.code} will box at Lap ${currentPlan.stop2Lap} (${stop2Set.label})!`);
       } else {
         const newDirective1 = {
           id: `stop1_${activeDriver.code}`,
@@ -313,10 +325,9 @@ export default function StrategyAdvisor({
           onAddStrategy(newDirective2);
         }
 
-        setNotificationMsg(`🔒 STRATEGY LOCKED: #${activeDriver.num} ${activeDriver.code} will box at Lap ${currentPlan.stop1Lap} (${selectedStop1Set.label})!`);
+        showNotice(`🔒 STRATEGY LOCKED: #${activeDriver.num} ${activeDriver.code} will box at Lap ${currentPlan.stop1Lap} (${selectedStop1Set.label})!`);
       }
     }
-    setTimeout(() => setNotificationMsg(null), 5000);
   };
 
   // ── INSTANT TACTICAL BOX NOW CALL ──────────────────────────────────────────
@@ -333,8 +344,7 @@ export default function StrategyAdvisor({
       });
     }
 
-    setNotificationMsg(`📻 [RADIO TO #${activeDriver.num} ${activeDriver.code}]: "BOX BOX NOW! Fitting ${selectedInstantSet.label}." Execution underway!`);
-    setTimeout(() => setNotificationMsg(null), 5000);
+    showNotice(`📻 [RADIO TO #${activeDriver.num} ${activeDriver.code}]: "BOX BOX NOW! Fitting ${selectedInstantSet.label}." Execution underway!`);
   };
 
   // ── CLEAR STRATEGY ─────────────────────────────────────────────────────────
@@ -344,32 +354,26 @@ export default function StrategyAdvisor({
         .filter((s) => s.driverCode === activeDriver.code)
         .forEach((s) => onDeleteStrategy(s.id));
     }
-    setNotificationMsg(`🗑️ Strategy Cleared for #${activeDriver.num} ${activeDriver.code}. Planned stops removed.`);
-    setTimeout(() => setNotificationMsg(null), 4000);
+    showNotice(`🗑️ Strategy Cleared for #${activeDriver.num} ${activeDriver.code}. Planned stops removed.`, 4000);
   };
 
   // ── 1-CLICK AI PRESETS ─────────────────────────────────────────────────────
   const handleLoadPreset = (presetType) => {
     f1Audio.playRadioBeep();
     if (presetType === "oneStop") {
-      updatePlanField("stopsCount", 1);
-      updatePlanField("stop1Lap", 24);
-      updatePlanField("stop1SetId", "H1");
-      setNotificationMsg(`📋 Loaded 1-Stop Baseline (Medium L1-24 → Hard L24-${totalLaps}). Adjust slider as desired!`);
+      const target1 = Math.max(10, Math.min(totalLaps - 6, Math.round(totalLaps * 0.44)));
+      updatePlanField({ stopsCount: 1, stop1Lap: target1, stop1SetId: "H1" });
+      showNotice(`📋 Loaded 1-Stop Baseline (Medium L1-${target1} → Hard L${target1}-${totalLaps}). Adjust slider as desired!`);
     } else if (presetType === "twoStop") {
-      updatePlanField("stopsCount", 2);
-      updatePlanField("stop1Lap", 16);
-      updatePlanField("stop1SetId", "M1");
-      updatePlanField("stop2Lap", 38);
-      updatePlanField("stop2SetId", "S1");
-      setNotificationMsg(`📋 Loaded 2-Stop Attack (Soft L1-16 → Med L16-38 → Soft L38-${totalLaps})!`);
+      const target1 = Math.max(8, Math.round(totalLaps * 0.28));
+      const target2 = Math.max(target1 + 2, Math.min(totalLaps - 4, Math.round(totalLaps * 0.66)));
+      updatePlanField({ stopsCount: 2, stop1Lap: target1, stop1SetId: "M1", stop2Lap: target2, stop2SetId: "S1" });
+      showNotice(`📋 Loaded 2-Stop Attack (Soft L1-${target1} → Med L${target1}-${target2} → Soft L${target2}-${totalLaps})!`);
     } else if (presetType === "undercut") {
       const target = Math.min(totalLaps - 2, currentLap + 1);
-      updatePlanField("stop1Lap", target);
-      updatePlanField("stop1SetId", "H1");
-      setNotificationMsg(`⚡ Loaded Undercut Gamble: Stop set to Lap ${target}. Click 'LOCK' or 'BOX NOW' to execute!`);
+      updatePlanField({ stop1Lap: target, stop1SetId: "H1" });
+      showNotice(`⚡ Loaded Undercut Gamble: Stop set to Lap ${target}. Click 'LOCK' or 'BOX NOW' to execute!`);
     }
-    setTimeout(() => setNotificationMsg(null), 5000);
   };
 
   const driverFace = getDriverFaceUrl(activeDriver.code, activeDriver.photo_url || DRIVER_PHOTOS[activeDriver.code]);
@@ -432,8 +436,10 @@ export default function StrategyAdvisor({
             <span>{notificationMsg}</span>
           </div>
           <button
+            type="button"
+            aria-label="Dismiss notification"
             onClick={() => setNotificationMsg(null)}
-            style={{ all: "unset", cursor: "pointer", color: "var(--text-dim)", fontSize: "0.9rem", padding: "0 4px" }}
+            style={{ background: "transparent", border: "none", cursor: "pointer", color: "var(--text-dim)", fontSize: "0.9rem", padding: "0 4px" }}
           >
             ✕
           </button>
@@ -798,7 +804,7 @@ export default function StrategyAdvisor({
                 <>
                   <div
                     style={{
-                      width: `${Math.round(((currentPlan.stop2Lap - currentPlan.stop1Lap) / totalLaps) * 100)}%`,
+                      width: `${Math.max(4, Math.round(((Math.max(currentPlan.stop1Lap + 1, currentPlan.stop2Lap) - currentPlan.stop1Lap) / totalLaps) * 100))}%`,
                       background: getCompoundColor(selectedStop1Set.compound),
                       color: selectedStop1Set.compound === "H" ? "#000000" : "#ffffff",
                       fontSize: "0.60rem",
@@ -814,7 +820,8 @@ export default function StrategyAdvisor({
                   <div style={{ width: "3px", background: "var(--neon-red)" }} title={`Box Stop 2 at Lap ${currentPlan.stop2Lap}`} />
                   <div
                     style={{
-                      width: `${100 - Math.round((currentPlan.stop2Lap / totalLaps) * 100)}%`,
+                      flex: 1,
+                      minWidth: "40px",
                       background: getCompoundColor(selectedStop2Set.compound),
                       color: selectedStop2Set.compound === "H" ? "#000000" : "#ffffff",
                       fontSize: "0.60rem",
@@ -904,16 +911,18 @@ export default function StrategyAdvisor({
                   <span style={{ fontSize: "0.64rem", color: "var(--text-dim)", fontFamily: "'Orbitron', monospace" }}>LAP:</span>
                   <input
                     type="range"
+                    aria-label="Pit stop 1 lap slider"
                     min="1"
-                    max={totalLaps}
+                    max={Math.max(1, currentPlan.stopsCount === 2 ? currentPlan.stop2Lap - 1 : totalLaps - 1)}
                     value={currentPlan.stop1Lap}
                     onChange={(e) => updatePlanField("stop1Lap", parseInt(e.target.value) || 1)}
                     style={{ width: "130px", cursor: "pointer", accentColor: "var(--neon-cyan)" }}
                   />
                   <input
                     type="number"
+                    aria-label="Pit stop 1 lap number"
                     min="1"
-                    max={totalLaps}
+                    max={Math.max(1, currentPlan.stopsCount === 2 ? currentPlan.stop2Lap - 1 : totalLaps - 1)}
                     value={currentPlan.stop1Lap}
                     onChange={(e) => {
                       const val = parseInt(e.target.value);
@@ -991,6 +1000,7 @@ export default function StrategyAdvisor({
                 <span style={{ fontSize: "0.64rem", color: "var(--text-dim)", fontFamily: "'Orbitron', monospace" }}>LAP:</span>
                 <input
                   type="range"
+                  aria-label="Pit stop 2 lap slider"
                   min={currentPlan.stop1Lap + 1}
                   max={totalLaps}
                   value={currentPlan.stop2Lap}
@@ -999,6 +1009,7 @@ export default function StrategyAdvisor({
                 />
                 <input
                   type="number"
+                  aria-label="Pit stop 2 lap number"
                   min={currentPlan.stop1Lap + 1}
                   max={totalLaps}
                   value={currentPlan.stop2Lap}
@@ -1117,6 +1128,7 @@ export default function StrategyAdvisor({
             {/* Right: Instant Box Button */}
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
               <select
+                aria-label="Select compound for instant box call"
                 value={instantBoxSetId}
                 onChange={(e) => setInstantBoxSetId(e.target.value)}
                 style={{

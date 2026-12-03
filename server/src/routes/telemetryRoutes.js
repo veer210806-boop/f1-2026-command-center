@@ -37,16 +37,22 @@ router.get("/compare/:driver1/:driver2", (req, res) => {
 router.get("/speed-at-distance", (req, res) => {
   try {
     const { distance, driver1 = "NOR", driver2 = "PIA" } = req.query;
-    if (!distance) return res.status(400).json({ success: false, error: "distance query param required" });
+    if (distance === undefined || distance === "") {
+      return res.status(400).json({ success: false, error: "distance query param required" });
+    }
+    const parsedDist = Number(distance);
+    if (!Number.isFinite(parsedDist) || parsedDist < 0) {
+      return res.status(400).json({ success: false, error: "distance must be a valid non-negative number" });
+    }
 
     const data = getTelemetryData(driver1, driver2);
     if (!data) return res.status(404).json({ success: false, error: "Telemetry data not found." });
 
-    const result = binarySearchTelemetry(data, parseInt(distance));
+    const result = binarySearchTelemetry(data, parsedDist);
 
     res.json({
       success:           true,
-      searched_distance: parseInt(distance),
+      searched_distance: parsedDist,
       closest_point:     result,
     });
   } catch (err) {

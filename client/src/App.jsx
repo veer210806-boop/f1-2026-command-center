@@ -20,13 +20,14 @@ import {
   resetScoreboardForNewTeam,
   simulateNextRoundScoreboard,
   findFastestLapDriverCode,
+  SPRINT_CIRCUITS_2026,
 } from "./utils/scoreboardEngine";
 import LiveBroadcastGantry from "./components/LiveBroadcastGantry";
 import StrategyGameGatewayModal from "./components/StrategyGameGatewayModal";
 import RestartMenuModal from "./components/RestartMenuModal";
 import FinalRaceClassificationModal from "./components/FinalRaceClassificationModal";
 import ComponentErrorBoundary from "./components/ComponentErrorBoundary";
-import { CONSTRUCTORS_2026 } from "./data/constructors2026";
+import { CONSTRUCTORS_2026, isDriverBelongingToTeam } from "./data/constructors2026";
 import { buildTimingTowerGridForCircuit } from "./data/raceWeekendGrids2026";
 import { f1Audio } from "./utils/f1AudioEngine";
 import { getTeamLogo } from "./data/f1MediaAssets2026";
@@ -34,6 +35,9 @@ import { fetchCircuitLiveWeather } from "./utils/openF1Service";
 import {
   createInitialTeamPlans,
   resetGridEntries,
+  executePitStopOnGrid,
+  getConstructorPitSpeed,
+  computePitCrewExecution,
 } from "./utils/raceSimEngine";
 
 class ErrorBoundary extends Component {
@@ -115,7 +119,8 @@ class ErrorBoundary extends Component {
   }
 }
 
-const API = import.meta.env.VITE_API_URL || "";
+const RAW_API = import.meta.env.VITE_API_URL || "";
+const API = RAW_API ? (RAW_API.replace(/\/+$/, "").endsWith("/api") ? RAW_API.replace(/\/+$/, "") : `${RAW_API.replace(/\/+$/, "")}/api`) : "";
 
 const DEFAULT_CIRCUIT = {
   round: 1,
@@ -148,9 +153,10 @@ const DEFAULT_CIRCUIT = {
 const CIRCUIT_IOC_MAP = {
   australia: "AUS", china: "CHN", japan: "JPN", bahrain: "BHR", saudi_arabia: "KSA",
   miami: "USA", emilia_romagna: "ITA", monaco: "MCO", spain: "ESP", canada: "CAN",
-  austria: "AUT", great_britain: "GBR", belgium: "BEL", hungary: "HUN", netherlands: "NLD",
-  monza: "ITA", azerbaijan: "AZE", singapore: "SGP", united_states: "USA", mexico: "MEX",
-  brazil: "BRA", las_vegas: "USA", qatar: "QAT", abu_dhabi: "UAE", madrid: "ESP",
+  austria: "AUT", silverstone: "GBR", great_britain: "GBR", belgium: "BEL", hungary: "HUN",
+  netherlands: "NLD", monza: "ITA", madrid: "ESP", azerbaijan: "AZE", singapore: "SGP",
+  austin: "USA", united_states: "USA", mexico: "MEX", brazil: "BRA", las_vegas: "USA",
+  qatar: "QAT", abu_dhabi: "UAE",
 };
 
 const TABS = [
@@ -159,7 +165,7 @@ const TABS = [
   { id: "telemetry",  label: "TELEMETRY // TL-3",       subtitle: "Teammate Comparison" },
   { id: "paddock",    label: "CONSTRUCTORS // C-4",     subtitle: "2026 Constructors" },
   { id: "calendar",   label: "CALENDAR // R-5",         subtitle: "24-Round Schedule" },
-  { id: "budget",     label: "FIA FINANCIAL // CC-6",   subtitle: "$135M Cost Cap" },
+  { id: "budget",     label: "FIA FINANCIAL // CC-6",   subtitle: "$215M Cost Cap" },
   { id: "scoreboard", label: "CHAMPIONSHIP // WDC-WCC", subtitle: "2026 World Championship Standings" },
 ];
 
@@ -225,6 +231,26 @@ function FiaClock() {
   );
 }
 
+function safeStorageGet(key, fallback = null) {
+  try {
+    if (typeof localStorage === "undefined") return fallback;
+    const val = localStorage.getItem(key);
+    return val !== null ? val : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function safeStorageSet(key, value) {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(key, value);
+    }
+  } catch {
+    // ignore storage quota/privacy mode errors
+  }
+}
+
 function parseHashLocation() {
   if (typeof window === "undefined") return { tab: "timing", circuit: null };
   const rawHash = window.location.hash.replace(/^#\/?/, "");
@@ -240,18 +266,13 @@ export default function App() {
   const [circuits, setCircuits] = useState(SEASON_2026_ROUNDS);
   const [selectedCircuit, setSelectedCircuit] = useState(() => {
     const hashId = parseHashLocation().circuit;
-    let savedId = null;
-    try {
-      savedId = localStorage.getItem("gp_selected_circuit");
-    } catch {
-      savedId = null;
-    }
+    const savedId = safeStorageGet("gp_selected_circuit");
     const targetId = hashId || savedId;
     return SEASON_2026_ROUNDS.find((c) => c.circuit_id === targetId) || SEASON_2026_ROUNDS[0] || DEFAULT_CIRCUIT;
   });
 
   const [selectedTeam, setSelectedTeam] = useState(() => {
-    return localStorage.getItem("gp_strategy_team") || "Ferrari";
+    return safeStorageGet("gp_strategy_team", "Ferrari");
   });
   const totalLaps = selectedCircuit?.laps || 58;
   const [currentLapNum, setCurrentLapNum] = useState(1);
@@ -280,21 +301,8 @@ export default function App() {
     setActiveTab("calendar");
   }, []);
 
-  const handleSetLap = useCallback((targetLap) => {
-    const clamped = Math.max(1, Math.min(totalLaps, Number(targetLap) || 1));
-    currentLapRef.current = clamped;
-    setCurrentLapNum(clamped);
-    timingTowerRef.current?.syncLapSimulation(clamped);
-    if (clamped >= totalLaps) {
-      setIsAutoSimulating(false);
-      setActiveFlag("CHEQUERED");
-    } else if (activeFlag === "CHEQUERED") {
-      setActiveFlag("GREEN");
-    }
-  }, [totalLaps, activeFlag]);
-
   const [isGatewayOpen, setIsGatewayOpen] = useState(() => {
-    return !localStorage.getItem("gp_strategy_role");
+    return !safeStorageGet("gp_strategy_role");
   });
   const [isRestartMenuOpen, setIsRestartMenuOpen] = useState(false);
   const [isRaceFinishedModalOpen, setIsRaceFinishedModalOpen] = useState(false);
@@ -314,36 +322,92 @@ export default function App() {
     }
   }, [activePitEvent]);
 
-  // ── Dynamic Initial Strategy Directives & Driver Plans for the active team ──
+  // ── Dynamic Initial Strategy Directives & Driver Plans for the active circuit & team ──
   const [plannedStrategies, setPlannedStrategies] = useState(() => {
-    const initTeam = localStorage.getItem("gp_strategy_team") || "Ferrari";
-    const initGrid = buildTimingTowerGridForCircuit("australia", 1);
-    const { strategies } = createInitialTeamPlans(initTeam, initGrid, 58);
+    const initTeam = safeStorageGet("gp_strategy_team", "Ferrari");
+    const initCid = selectedCircuit?.circuit_id || "australia";
+    const initLaps = selectedCircuit?.laps || 58;
+    const initGrid = buildTimingTowerGridForCircuit(initCid, 1);
+    const { strategies } = createInitialTeamPlans(initTeam, initGrid, initLaps);
     return strategies;
   });
 
   const [driverPlans, setDriverPlans] = useState(() => {
-    const initTeam = localStorage.getItem("gp_strategy_team") || "Ferrari";
-    const initGrid = buildTimingTowerGridForCircuit("australia", 1);
-    const { plans } = createInitialTeamPlans(initTeam, initGrid, 58);
+    const initTeam = safeStorageGet("gp_strategy_team", "Ferrari");
+    const initCid = selectedCircuit?.circuit_id || "australia";
+    const initLaps = selectedCircuit?.laps || 58;
+    const initGrid = buildTimingTowerGridForCircuit(initCid, 1);
+    const { plans } = createInitialTeamPlans(initTeam, initGrid, initLaps);
     return plans;
   });
 
+  const driversRef = useRef(drivers);
+  const selectedCircuitRef = useRef(selectedCircuit);
+  const totalLapsRef = useRef(totalLaps);
+  const driverPlansRef = useRef(driverPlans);
+  const pitClearTimerRef = useRef(null);
+
+  useEffect(() => {
+    driversRef.current = drivers;
+  }, [drivers]);
+  useEffect(() => {
+    selectedCircuitRef.current = selectedCircuit;
+    totalLapsRef.current = totalLaps;
+  }, [selectedCircuit, totalLaps]);
+  useEffect(() => {
+    driverPlansRef.current = driverPlans;
+  }, [driverPlans]);
+  useEffect(() => {
+    return () => {
+      if (pitClearTimerRef.current) clearTimeout(pitClearTimerRef.current);
+    };
+  }, []);
+
   // ── 2026 World Championship Scoreboard & Season Points State ──
   const [seasonScoreboard, setSeasonScoreboard] = useState(() => {
-    const initTeam = localStorage.getItem("gp_strategy_team") || "Ferrari";
+    const initTeam = safeStorageGet("gp_strategy_team", "Ferrari");
     return loadSeasonScoreboard(initTeam);
   });
 
-  const handleRecordRaceResult = useCallback((circuitToRecord, gridDrivers) => {
-    const c = circuitToRecord || selectedCircuit;
-    const d = gridDrivers || drivers;
+  const handleRecordRaceResult = useCallback((circuitToRecord, gridDrivers, sprintFinishers = null) => {
+    const c = circuitToRecord || selectedCircuitRef.current;
+    const d = gridDrivers && gridDrivers.length > 0 ? gridDrivers : driversRef.current;
     if (!c || !d || d.length === 0) return;
+    const resolvedSprint =
+      sprintFinishers ||
+      (SPRINT_CIRCUITS_2026.has(c.circuit_id) ? d.slice(0, 8).map((drv) => drv.code) : null);
     setSeasonScoreboard((prev) => {
       const fastCode = findFastestLapDriverCode(d);
-      return recordRaceResultToScoreboard(prev, c, d, fastCode);
+      return recordRaceResultToScoreboard(prev, c, d, fastCode, resolvedSprint);
     });
-  }, [selectedCircuit, drivers]);
+  }, []);
+
+  const handleSetLap = useCallback((targetLap) => {
+    const maxLaps = totalLapsRef.current;
+    const clamped = Math.max(1, Math.min(maxLaps, Number(targetLap) || 1));
+    currentLapRef.current = clamped;
+    setCurrentLapNum(clamped);
+    const syncedGrid = timingTowerRef.current?.syncLapSimulation(clamped);
+    if (syncedGrid && syncedGrid.length > 0) {
+      driversRef.current = syncedGrid;
+    }
+    if (clamped >= maxLaps) {
+      setIsAutoSimulating(false);
+      setActiveFlag("CHEQUERED");
+      const finalGrid = syncedGrid && syncedGrid.length > 0 ? syncedGrid : driversRef.current;
+      const cid = selectedCircuitRef.current?.circuit_id;
+      const sprintFinishers =
+        cid && SPRINT_CIRCUITS_2026.has(cid) && finalGrid?.length > 0
+          ? finalGrid.slice(0, 8).map((drv) => drv.code)
+          : null;
+      setSeasonScoreboard((prev) => {
+        const fastCode = findFastestLapDriverCode(finalGrid);
+        return recordRaceResultToScoreboard(prev, selectedCircuitRef.current, finalGrid, fastCode, sprintFinishers);
+      });
+    } else if (activeFlag === "CHEQUERED") {
+      setActiveFlag("GREEN");
+    }
+  }, [activeFlag]);
 
   const handleRevertRoundPoints = useCallback((circuitId) => {
     const targetId = circuitId || selectedCircuit?.circuit_id;
@@ -353,19 +417,29 @@ export default function App() {
   }, [selectedCircuit]);
 
   const handleResetSeasonCampaign = useCallback(() => {
+    if (pitClearTimerRef.current) {
+      clearTimeout(pitClearTimerRef.current);
+      pitClearTimerRef.current = null;
+    }
     const fresh = resetScoreboardForNewTeam(selectedTeam);
     setSeasonScoreboard(fresh);
     const round1 = circuits[0] || DEFAULT_CIRCUIT;
     setSelectedCircuit(round1);
+    selectedCircuitRef.current = round1;
+    totalLapsRef.current = round1.laps || 58;
     currentLapRef.current = 1;
     setCurrentLapNum(1);
     setIsAutoSimulating(false);
     setActiveFlag("GREEN");
-    const freshGrid = resetGridEntries(buildTimingTowerGridForCircuit(round1.circuit_id || "australia", 1));
+    const freshGrid = resetGridEntries(buildTimingTowerGridForCircuit(round1.circuit_id || "australia", 1), { includeSectorReset: true });
+    driversRef.current = freshGrid;
     setDrivers(freshGrid);
     const { plans, strategies } = createInitialTeamPlans(selectedTeam, freshGrid, round1.laps || 58);
+    driverPlansRef.current = plans;
     setDriverPlans(plans);
     setPlannedStrategies(strategies);
+    setActivePitEvent(null);
+    setOvertakeEvent(null);
     timingTowerRef.current?.resetTowerSession(round1.circuit_id || "australia", round1.grand_prix_name);
   }, [selectedTeam, circuits]);
 
@@ -383,8 +457,12 @@ export default function App() {
   // Dedicated handler to switch team and instantly update plans for that team
   const handleSelectTeam = useCallback((newTeamId) => {
     if (!newTeamId) return;
+    if (pitClearTimerRef.current) {
+      clearTimeout(pitClearTimerRef.current);
+      pitClearTimerRef.current = null;
+    }
     setSelectedTeam(newTeamId);
-    localStorage.setItem("gp_strategy_team", newTeamId);
+    safeStorageSet("gp_strategy_team", newTeamId);
 
     // Requirement: "if change the team only then whole new points will be srt from 0 1st race"
     const freshScoreboard = resetScoreboardForNewTeam(newTeamId);
@@ -393,6 +471,8 @@ export default function App() {
     // Reset circuit back to Race 1 (Melbourne)
     const round1 = circuits[0] || DEFAULT_CIRCUIT;
     setSelectedCircuit(round1);
+    selectedCircuitRef.current = round1;
+    totalLapsRef.current = round1.laps || 58;
     currentLapRef.current = 1;
     setCurrentLapNum(1);
     setIsAutoSimulating(false);
@@ -400,11 +480,14 @@ export default function App() {
 
     const r1Laps = round1.laps || 58;
     const freshGrid = resetGridEntries(buildTimingTowerGridForCircuit(round1.circuit_id || "australia", 1));
+    driversRef.current = freshGrid;
     setDrivers(freshGrid);
 
     const { plans, strategies } = createInitialTeamPlans(newTeamId, freshGrid, r1Laps);
+    driverPlansRef.current = plans;
     setDriverPlans(plans);
     setPlannedStrategies(strategies);
+    setActivePitEvent(null);
     setOvertakeEvent(`🏎️ NEW CAMPAIGN BEGUN WITH ${newTeamId.toUpperCase()}! Season standings reset to 0 pts for Round 1: Australian GP.`);
     timingTowerRef.current?.resetTowerSession(round1.circuit_id || "australia", round1.grand_prix_name);
   }, [circuits]);
@@ -412,11 +495,20 @@ export default function App() {
   // Reset grid & team pit plans whenever active circuit switches cleanly
   const resetGridAndPlansForCircuit = useCallback((nextCircuitObj) => {
     if (!nextCircuitObj) return;
-    const freshGrid = buildTimingTowerGridForCircuit(nextCircuitObj.circuit_id || "australia", 1);
+    if (pitClearTimerRef.current) {
+      clearTimeout(pitClearTimerRef.current);
+      pitClearTimerRef.current = null;
+    }
+    const freshGrid = resetGridEntries(buildTimingTowerGridForCircuit(nextCircuitObj.circuit_id || "australia", 1), { includeSectorReset: true });
+    driversRef.current = freshGrid;
     setDrivers(freshGrid);
     const { plans, strategies } = createInitialTeamPlans(selectedTeam, freshGrid, nextCircuitObj.laps || 58);
+    driverPlansRef.current = plans;
     setDriverPlans(plans);
     setPlannedStrategies(strategies);
+    setActivePitEvent(null);
+    setOvertakeEvent(null);
+    timingTowerRef.current?.resetTowerSession(nextCircuitObj.circuit_id || "australia", nextCircuitObj.grand_prix_name);
   }, [selectedTeam]);
 
   useEffect(() => {
@@ -427,6 +519,8 @@ export default function App() {
         const match = circuits.find((c) => c.circuit_id === parsed.circuit);
         if (match) {
           setSelectedCircuit(match);
+          selectedCircuitRef.current = match;
+          totalLapsRef.current = match.laps || 58;
           currentLapRef.current = 1;
           setCurrentLapNum(1);
           setIsAutoSimulating(false);
@@ -538,6 +632,10 @@ export default function App() {
 
   // Direct Restart Race Simulation Handler
   const handleDirectRestart = useCallback(() => {
+    if (pitClearTimerRef.current) {
+      clearTimeout(pitClearTimerRef.current);
+      pitClearTimerRef.current = null;
+    }
     f1Audio.playRadioBeep();
     currentLapRef.current = 1;
     setCurrentLapNum(1);
@@ -550,12 +648,15 @@ export default function App() {
     }
 
     const cid = selectedCircuit?.circuit_id || "australia";
-    const freshGrid = resetGridEntries(buildTimingTowerGridForCircuit(cid, 1));
+    const freshGrid = resetGridEntries(buildTimingTowerGridForCircuit(cid, 1), { includeSectorReset: true });
+    driversRef.current = freshGrid;
     setDrivers(freshGrid);
 
     const { plans, strategies } = createInitialTeamPlans(selectedTeam, freshGrid, totalLaps);
+    driverPlansRef.current = plans;
     setDriverPlans(plans);
     setPlannedStrategies(strategies);
+    setActivePitEvent(null);
     timingTowerRef.current?.resetTowerSession(cid, selectedCircuit?.grand_prix_name);
   }, [selectedCircuit, selectedTeam, totalLaps]);
 
@@ -564,16 +665,23 @@ export default function App() {
 
   // Advance to Next Grand Prix on the 2026 World Championship Calendar
   const handleAdvanceToNextRace = useCallback(() => {
+    if (pitClearTimerRef.current) {
+      clearTimeout(pitClearTimerRef.current);
+      pitClearTimerRef.current = null;
+    }
     f1Audio.playRadioBeep();
 
     // Ensure the current race result is locked in before advancing
-    handleRecordRaceResult(selectedCircuit, drivers);
+    handleRecordRaceResult(selectedCircuit, driversRef.current);
 
     const currentIdx = circuits.findIndex((c) => c.circuit_id === selectedCircuit?.circuit_id);
     const nextIdx = currentIdx >= 0 ? (currentIdx + 1) % circuits.length : 0;
     const nextC = circuits[nextIdx];
 
     setSelectedCircuit(nextC);
+    selectedCircuitRef.current = nextC;
+    const nextLaps = nextC.laps || 58;
+    totalLapsRef.current = nextLaps;
     currentLapRef.current = 1;
     setCurrentLapNum(1);
     setIsAutoSimulating(false);
@@ -581,219 +689,196 @@ export default function App() {
     setIsRaceFinishedModalOpen(false);
     timingTowerRef.current?.resetTowerSession(nextC.circuit_id, nextC.grand_prix_name);
 
-    const nextLaps = nextC.laps || 58;
-    const freshGrid = resetGridEntries(buildTimingTowerGridForCircuit(nextC.circuit_id, 1));
+    const freshGrid = resetGridEntries(buildTimingTowerGridForCircuit(nextC.circuit_id, 1), { includeSectorReset: true });
+    driversRef.current = freshGrid;
     setDrivers(freshGrid);
 
     const { plans, strategies } = createInitialTeamPlans(selectedTeam, freshGrid, nextLaps);
+    driverPlansRef.current = plans;
     setDriverPlans(plans);
     setPlannedStrategies(strategies);
 
     setActiveTab("timing");
     setActivePitEvent(null);
     setOvertakeEvent(`🏁 WELCOME TO ROUND ${nextC.round}: ${nextC.grand_prix_name.toUpperCase()}! Grid, tire allocations & initial team strategies loaded.`);
-  }, [circuits, selectedCircuit, selectedTeam, drivers, handleRecordRaceResult]);
+  }, [circuits, selectedCircuit, selectedTeam, handleRecordRaceResult]);
 
   const handleCompletePlanStop = useCallback((driverCode, stopNum) => {
-    setDriverPlans((prev) => {
-      const current = prev[driverCode] || {
-        stopsCount: 1,
-        stop1Lap: 24,
-        stop1SetId: "H1",
-        stop1Completed: false,
-        stop2Lap: 42,
-        stop2SetId: "S1",
-        stop2Completed: false,
-        pushMode: "balanced",
-      };
+    const prevPlans = driverPlansRef.current || {};
+    const current = prevPlans[driverCode] || {
+      stopsCount: 1,
+      stop1Lap: Math.max(8, Math.round(totalLaps * 0.41)),
+      stop1SetId: "H1",
+      stop1Completed: false,
+      stop2Lap: Math.min(totalLaps - 6, Math.round(totalLaps * 0.72)),
+      stop2SetId: "S1",
+      stop2Completed: false,
+      pushMode: "balanced",
+    };
 
-      const completedLap = stopNum === 1 ? current.stop1Lap : current.stop2Lap;
-      const nextOptimal = Math.min(totalLaps - 5, completedLap + 24);
+    const completedLap = stopNum === 1 ? current.stop1Lap : current.stop2Lap;
+    const shouldAdvanceWindow = stopNum === 1 && current.stopsCount === 2;
+    const nextOptimal = shouldAdvanceWindow
+      ? Math.min(totalLaps - 5, Math.max(current.stop2Lap || completedLap + 18, completedLap + 16))
+      : current.stop2Lap;
 
-      return {
-        ...prev,
-        [driverCode]: {
-          ...current,
-          ...(stopNum === 1 ? { stop1Completed: true } : { stop2Completed: true }),
-          stop2Lap: nextOptimal,
-          nextRecommendedWindow: `Laps ${Math.max(1, nextOptimal - 2)} - ${nextOptimal + 2} (Softs / Sprint)`,
-        },
-      };
+    const updatedDriverPlan = {
+      ...current,
+      ...(stopNum === 1 ? { stop1Completed: true } : { stop2Completed: true }),
+      ...(shouldAdvanceWindow
+        ? {
+            stop2Lap: nextOptimal,
+            nextRecommendedWindow: `Laps ${Math.max(1, nextOptimal - 2)} - ${nextOptimal + 2} (Stint 3 Window)`,
+          }
+        : {}),
+    };
+
+    const nextAllPlans = { ...prevPlans, [driverCode]: updatedDriverPlan };
+    driverPlansRef.current = nextAllPlans;
+    setDriverPlans(nextAllPlans);
+
+    setPlannedStrategies((prevStrategies) => {
+      let marked = false;
+      return prevStrategies.map((s) => {
+        if (!marked && s.driverCode === driverCode && !s.applied && (s.stopNum === stopNum || s.stopNum === undefined)) {
+          marked = true;
+          return { ...s, applied: true };
+        }
+        return s;
+      });
     });
   }, [totalLaps]);
 
   const handleUpdateDriverPlan = useCallback((driverCode, updatedFields) => {
-    setDriverPlans((prev) => {
-      const current = prev[driverCode] || {
-        stopsCount: 1,
-        stop1Lap: 24,
-        stop1SetId: "H1",
-        stop1Completed: false,
-        stop2Lap: 42,
-        stop2SetId: "S1",
-        stop2Completed: false,
-        pushMode: "balanced",
-        nextRecommendedWindow: "Laps 22 - 27 (Hard)",
-      };
-      const merged = { ...current, ...updatedFields };
+    const prevPlans = driverPlansRef.current || {};
+    const current = prevPlans[driverCode] || {
+      stopsCount: 1,
+      stop1Lap: Math.max(8, Math.round(totalLaps * 0.41)),
+      stop1SetId: "H1",
+      stop1Completed: false,
+      stop2Lap: Math.min(totalLaps - 6, Math.round(totalLaps * 0.72)),
+      stop2SetId: "S1",
+      stop2Completed: false,
+      pushMode: "balanced",
+      nextRecommendedWindow: "Stint 1 Window",
+    };
+    const merged = { ...current, ...updatedFields };
+    const nextAllPlans = { ...prevPlans, [driverCode]: merged };
+    driverPlansRef.current = nextAllPlans;
+    setDriverPlans(nextAllPlans);
 
-      // Synchronize with plannedStrategies so Timing Matrix displays badges & auto-executes
-      setPlannedStrategies((prevStrategies) => {
-        const otherDrivers = prevStrategies.filter((s) => s.driverCode !== driverCode);
-        const newPlanned = [];
-
-        if (!merged.stop1Completed && merged.stop1Lap) {
-          const comp = merged.stop1SetId?.startsWith("S") ? "S" : merged.stop1SetId?.startsWith("M") ? "M" : merged.stop1SetId?.startsWith("I") ? "I" : merged.stop1SetId?.startsWith("W") ? "W" : "H";
-          newPlanned.push({
-            id: `stop1_${driverCode}`,
-            driverCode,
-            lap: merged.stop1Lap,
-            targetCompound: comp,
-            setId: merged.stop1SetId,
-            stopNum: 1,
-            label: `Stop 1 @ Lap ${merged.stop1Lap} (${comp})`,
-            applied: false,
-          });
-        }
-        if (merged.stopsCount === 2 && !merged.stop2Completed && merged.stop2Lap) {
-          const comp = merged.stop2SetId?.startsWith("S") ? "S" : merged.stop2SetId?.startsWith("M") ? "M" : merged.stop2SetId?.startsWith("I") ? "I" : merged.stop2SetId?.startsWith("W") ? "W" : "H";
-          newPlanned.push({
-            id: `stop2_${driverCode}`,
-            driverCode,
-            lap: merged.stop2Lap,
-            targetCompound: comp,
-            setId: merged.stop2SetId,
-            stopNum: 2,
-            label: `Stop 2 @ Lap ${merged.stop2Lap} (${comp})`,
-            applied: false,
-          });
-        }
-
-        return [...otherDrivers, ...newPlanned];
-      });
-
-      return {
-        ...prev,
-        [driverCode]: merged,
-      };
-    });
-  }, []);
-
-  // Advance to Next Grand Prix handler already reads selectedCircuit & drivers in deps below
-  const handleExecutePitStop = useCallback(({ driverCode, targetCompound, initialWear = 4, initialAge = 0 }) => {
-    const baseLoss = activeFlag === "SC" ? 13.5 : activeFlag === "VSC" ? 15.2 : (selectedCircuit?.pit_loss_green || 22.5);
-    const pitCrewVariance = +((Math.random() * 0.4) - 0.2).toFixed(2);
-    const actualPitLoss = +(baseLoss + pitCrewVariance).toFixed(2);
-
-    const parseGapSec = (gapStr) => {
-      if (!gapStr || gapStr === "LEADER") return 0;
-      const num = parseFloat(String(gapStr).replace("+", "").replace("s", ""));
-      return isNaN(num) ? 0 : num;
+    const resolveComp = (setId, fallback = "H") => {
+      const ch = String(setId || fallback).trim().toUpperCase()[0];
+      return ["S", "M", "H", "I", "W"].includes(ch) ? ch : fallback;
     };
 
-    // Mark stop completed & setup next optimal window in driverPlans!
-    const currentTarget = drivers.find((d) => d.code === driverCode);
-    const completedStopNum = (currentTarget?.pits || 0) + 1;
-    handleCompletePlanStop(driverCode, completedStopNum);
+    // Synchronize with plannedStrategies outside state updater cleanly
+    setPlannedStrategies((prevStrategies) => {
+      const otherDrivers = prevStrategies.filter((s) => s.driverCode !== driverCode);
+      const newPlanned = [];
 
-    setDrivers((prevDrivers) => {
-      const targetDriver = prevDrivers.find((d) => d.code === driverCode);
-      if (!targetDriver) return prevDrivers;
+      if (!merged.stop1Completed && merged.stop1Lap) {
+        const comp = resolveComp(merged.stop1SetId, "H");
+        newPlanned.push({
+          id: `stop1_${driverCode}`,
+          driverCode,
+          lap: merged.stop1Lap,
+          targetCompound: comp,
+          setId: merged.stop1SetId,
+          stopNum: 1,
+          label: `Stop 1 @ Lap ${merged.stop1Lap} (${comp})`,
+          applied: false,
+        });
+      }
+      if (merged.stopsCount === 2 && !merged.stop2Completed && merged.stop2Lap) {
+        const comp = resolveComp(merged.stop2SetId, "S");
+        newPlanned.push({
+          id: `stop2_${driverCode}`,
+          driverCode,
+          lap: merged.stop2Lap,
+          targetCompound: comp,
+          setId: merged.stop2SetId,
+          stopNum: 2,
+          label: `Stop 2 @ Lap ${merged.stop2Lap} (${comp})`,
+          applied: false,
+        });
+      }
 
-      const currentGapSec = targetDriver.gapSec !== undefined ? targetDriver.gapSec : parseGapSec(targetDriver.gap);
-      const newGapSec = +(currentGapSec + actualPitLoss).toFixed(3);
-
-      const updated = prevDrivers.map((d) => {
-        if (d.code === driverCode) {
-          return {
-            ...d,
-            gapSec: newGapSec,
-            pitState: "IN PIT",
-            tire: targetCompound,
-            tireAge: initialAge,
-            wear: initialWear,
-            pits: (d.pits || 0) + 1,
-            lastPitLap: currentLapNum,
-          };
-        }
-        return {
-          ...d,
-          gapSec: d.gapSec !== undefined ? d.gapSec : parseGapSec(d.gap),
-        };
-      });
-
-      // Clear "IN PIT" state after 4 seconds to transition back to RACING without shifting order
-      setTimeout(() => {
-        setDrivers((latest) =>
-          latest.map((d) => (d.code === driverCode ? { ...d, pitState: "RACING" } : d))
-        );
-      }, 4000);
-
-      // Sort grid strictly by gapSec so the car drops to the exact re-entry position!
-      updated.sort((a, b) => a.gapSec - b.gapSec);
-
-      const leaderGapSec = updated[0].gapSec;
-
-      const finalGrid = updated.map((d, i) => {
-        const isLead = i === 0;
-        const relativeGap = +(d.gapSec - leaderGapSec).toFixed(3);
-        const prevPos = prevDrivers.findIndex((p) => p.code === d.code) + 1;
-        const newPos = i + 1;
-        const posDiff = prevPos - newPos;
-
-        const prevAhead = i > 0 ? updated[i - 1] : null;
-        const intervalVal = isLead
-          ? "—"
-          : `+${(d.gapSec - (prevAhead?.gapSec || 0)).toFixed(3)}s`;
-
-        return {
-          ...d,
-          pos: newPos,
-          posDelta: posDiff > 0 ? `+${posDiff}` : posDiff < 0 ? `${posDiff}` : "0",
-          arrow: posDiff > 0 ? "up" : posDiff < 0 ? "down" : d.arrow || "neutral",
-          gap: isLead ? "LEADER" : `+${relativeGap.toFixed(3)}s`,
-          gapSec: d.gapSec,
-          interval: intervalVal,
-          overtaken: posDiff > 0,
-        };
-      });
-
-      const newTargetPos = finalGrid.findIndex((d) => d.code === driverCode) + 1;
-      const carAhead = newTargetPos > 1 ? finalGrid[newTargetPos - 2] : null;
-      const aheadNotice = carAhead ? ` behind ${carAhead.code} (#${carAhead.num})` : " in clean air";
-      const compoundName = targetCompound === "S" ? "Soft" : targetCompound === "M" ? "Medium" : targetCompound === "H" ? "Hard" : targetCompound === "I" ? "Intermediate" : "Wet";
-
-      const pitData = {
-        lap: currentLapNum,
-        num: targetDriver.num,
-        code: targetDriver.code,
-        name: targetDriver.name,
-        team: targetDriver.team,
-        tire: targetCompound,
-        compoundName,
-        stopDuration: `${actualPitLoss}s stop`,
-        reEntryPos: newTargetPos,
-        reason: "Tactical Box Command",
-      };
-      setActivePitEvent(pitData);
-      setOvertakeEvent(`📦 LIVE PIT STOP: LAP ${currentLapNum}: #${targetDriver.num} ${targetDriver.code} (${targetDriver.team}) BOXES · FITS ${compoundName} (${actualPitLoss}s stop) · REJOINS P${newTargetPos}${aheadNotice}!`);
-      f1Audio.playRadioBeep();
-
-      return finalGrid;
+      return [...otherDrivers, ...newPlanned];
     });
-  }, [activeFlag, selectedCircuit, currentLapNum, drivers, handleCompletePlanStop]);
+  }, [totalLaps]);
+
+  const handleExecutePitStop = useCallback(({ driverCode, targetCompound, initialWear = 4, initialAge = 0 }) => {
+    const prevDrivers = driversRef.current || [];
+    const targetDriver = prevDrivers.find((d) => d.code === driverCode);
+    if (!targetDriver) return;
+
+    const avgTeamPitSec = getConstructorPitSpeed(targetDriver.team);
+    const crew = computePitCrewExecution(targetDriver.num || 1, currentLapRef.current, avgTeamPitSec);
+    const stationarySec = crew.sec;
+    const transitLoss =
+      activeFlag === "SC"
+        ? (selectedCircuit?.pit_loss_sc ? selectedCircuit.pit_loss_sc - 2.3 : 11.2)
+        : activeFlag === "VSC"
+        ? 13.0
+        : (selectedCircuit?.pit_loss_green ? selectedCircuit.pit_loss_green - 2.3 : 19.8);
+    const actualPitLoss = +(transitLoss + parseFloat(stationarySec)).toFixed(1);
+    const pitStopDurationStr = `${stationarySec}s stationary (${actualPitLoss}s stop) · ${crew.label}`;
+
+    const pitRes = executePitStopOnGrid({
+      prevDrivers,
+      driverCode,
+      targetCompound,
+      initialWear,
+      initialAge,
+      pitLossSec: actualPitLoss,
+      pitTimer: `${stationarySec}s`,
+      lap: currentLapRef.current,
+    });
+
+    driversRef.current = pitRes.finalGrid;
+    setDrivers(pitRes.finalGrid);
+    handleCompletePlanStop(driverCode, (targetDriver.pits || 0) + 1);
+
+    if (pitClearTimerRef.current) clearTimeout(pitClearTimerRef.current);
+    pitClearTimerRef.current = setTimeout(() => {
+      setDrivers((latest) => {
+        const cleared = latest.map((d) => (d.code === driverCode ? { ...d, pitState: "RACING" } : d));
+        driversRef.current = cleared;
+        return cleared;
+      });
+    }, 4000);
+
+    const pitData = {
+      lap: currentLapRef.current,
+      num: targetDriver.num,
+      code: targetDriver.code,
+      name: targetDriver.name,
+      team: targetDriver.team,
+      tire: targetCompound,
+      compoundName: pitRes.compoundName,
+      stopDuration: pitStopDurationStr,
+      reEntryPos: pitRes.reEntryPos,
+      reason: "Tactical Box Command",
+    };
+    setActivePitEvent(pitData);
+    setOvertakeEvent(
+      `📦 LIVE PIT STOP: LAP ${currentLapRef.current}: #${targetDriver.num} ${targetDriver.code} (${targetDriver.team}) BOXES · FITS ${pitRes.compoundName} [${pitStopDurationStr}] · REJOINS P${pitRes.reEntryPos}${pitRes.aheadNotice}!`
+    );
+    f1Audio.playRadioBeep();
+  }, [activeFlag, selectedCircuit, handleCompletePlanStop]);
 
   // Strategy Decided & Deleted Handlers
   const handleAddStrategy = useCallback((newStrat) => {
     setPlannedStrategies((prev) => [
       ...prev.filter((s) => s.driverCode !== newStrat.driverCode || s.lap !== newStrat.lap),
       {
-        id: Date.now(),
+        id: `${newStrat.driverCode}_${newStrat.lap}_${Date.now()}`,
         driverCode: newStrat.driverCode,
         lap: newStrat.lap,
         targetCompound: newStrat.targetCompound,
-        initialWear: newStrat.initialWear || 4,
-        initialAge: newStrat.initialAge || 0,
+        initialWear: newStrat.initialWear ?? 4,
+        initialAge: newStrat.initialAge ?? 0,
         label: newStrat.label || `Planned Stop at Lap ${newStrat.lap} → ${newStrat.targetCompound}`,
         applied: false,
       },
@@ -805,50 +890,78 @@ export default function App() {
   }, []);
 
   const handleApplyPreset = useCallback((presetType) => {
-    const teamDrivers = drivers.filter((d) => d.team && d.team.toLowerCase().includes(selectedTeam.toLowerCase()));
+    const teamDrivers = (driversRef.current || []).filter((d) => isDriverBelongingToTeam(d, selectedTeam));
     const d1 = teamDrivers[0]?.code || "LEC";
     const d2 = teamDrivers[1]?.code || "HAM";
+    const s1One = Math.max(8, Math.round(totalLaps * 0.41));
+    const s1Two = Math.max(6, Math.round(totalLaps * 0.28));
+    const s2Two = Math.min(totalLaps - 6, Math.round(totalLaps * 0.66));
+    const stamp = Date.now();
 
     if (presetType === "oneStop") {
       setPlannedStrategies([
-        { id: Date.now(), driverCode: d1, lap: 24, targetCompound: "H", label: "Optimal 1-Stop: Fit Hard", applied: false },
-        { id: Date.now() + 1, driverCode: d2, lap: 26, targetCompound: "H", label: "Optimal 1-Stop: Fit Hard (Staggered)", applied: false },
+        { id: `one_${d1}_${stamp}`, driverCode: d1, lap: s1One, targetCompound: "H", setId: "H1", stopNum: 1, label: `Optimal 1-Stop: Fit Hard @ L${s1One}`, applied: false },
+        { id: `one_${d2}_${stamp + 1}`, driverCode: d2, lap: Math.min(totalLaps - 5, s1One + 2), targetCompound: "H", setId: "H1", stopNum: 1, label: `Optimal 1-Stop: Fit Hard @ L${Math.min(totalLaps - 5, s1One + 2)}`, applied: false },
       ]);
+      const nextPlans = {
+        ...driverPlansRef.current,
+        [d1]: { ...(driverPlansRef.current[d1] || {}), stopsCount: 1, stop1Lap: s1One, stop1SetId: "H1", stop1Completed: false, pushMode: "balanced" },
+        [d2]: { ...(driverPlansRef.current[d2] || {}), stopsCount: 1, stop1Lap: Math.min(totalLaps - 5, s1One + 2), stop1SetId: "H1", stop1Completed: false, pushMode: "balanced" },
+      };
+      driverPlansRef.current = nextPlans;
+      setDriverPlans(nextPlans);
     } else if (presetType === "twoStop") {
       setPlannedStrategies([
-        { id: Date.now(), driverCode: d1, lap: 16, targetCompound: "M", label: "Aggressive 2-Stop: Stop 1 -> Med", applied: false },
-        { id: Date.now() + 1, driverCode: d1, lap: 38, targetCompound: "S", label: "Aggressive 2-Stop: Stop 2 -> Soft", applied: false },
-        { id: Date.now() + 2, driverCode: d2, lap: 18, targetCompound: "M", label: "Aggressive 2-Stop: Stop 1 -> Med", applied: false },
-        { id: Date.now() + 3, driverCode: d2, lap: 40, targetCompound: "S", label: "Aggressive 2-Stop: Stop 2 -> Soft", applied: false },
+        { id: `two1_${d1}_${stamp}`, driverCode: d1, lap: s1Two, targetCompound: "M", setId: "M1", stopNum: 1, label: `Aggressive 2-Stop: Stop 1 -> Med @ L${s1Two}`, applied: false },
+        { id: `two2_${d1}_${stamp + 1}`, driverCode: d1, lap: s2Two, targetCompound: "S", setId: "S1", stopNum: 2, label: `Aggressive 2-Stop: Stop 2 -> Soft @ L${s2Two}`, applied: false },
+        { id: `two1_${d2}_${stamp + 2}`, driverCode: d2, lap: s1Two + 2, targetCompound: "M", setId: "M1", stopNum: 1, label: `Aggressive 2-Stop: Stop 1 -> Med @ L${s1Two + 2}`, applied: false },
+        { id: `two2_${d2}_${stamp + 3}`, driverCode: d2, lap: Math.min(totalLaps - 4, s2Two + 2), targetCompound: "S", setId: "S1", stopNum: 2, label: `Aggressive 2-Stop: Stop 2 -> Soft @ L${Math.min(totalLaps - 4, s2Two + 2)}`, applied: false },
       ]);
+      const nextPlans = {
+        ...driverPlansRef.current,
+        [d1]: { ...(driverPlansRef.current[d1] || {}), stopsCount: 2, stop1Lap: s1Two, stop1SetId: "M1", stop1Completed: false, stop2Lap: s2Two, stop2SetId: "S1", stop2Completed: false, pushMode: "attack" },
+        [d2]: { ...(driverPlansRef.current[d2] || {}), stopsCount: 2, stop1Lap: s1Two + 2, stop1SetId: "M1", stop1Completed: false, stop2Lap: Math.min(totalLaps - 4, s2Two + 2), stop2SetId: "S1", stop2Completed: false, pushMode: "attack" },
+      };
+      driverPlansRef.current = nextPlans;
+      setDriverPlans(nextPlans);
     } else if (presetType === "rainGamble") {
+      const box1 = Math.min(totalLaps - 1, currentLapNum + 2);
+      const box2 = Math.min(totalLaps - 1, currentLapNum + 3);
       setPlannedStrategies([
-        { id: Date.now(), driverCode: d1, lap: currentLapNum + 2, targetCompound: "I", label: "Weather Gamble: Immediate Intermediate Call", applied: false },
-        { id: Date.now() + 1, driverCode: d2, lap: currentLapNum + 3, targetCompound: "I", label: "Weather Gamble: Immediate Intermediate Call", applied: false },
+        { id: `rain_${d1}_${stamp}`, driverCode: d1, lap: box1, targetCompound: "I", setId: "I1", stopNum: 1, label: "Weather Gamble: Immediate Intermediate Call", applied: false },
+        { id: `rain_${d2}_${stamp + 1}`, driverCode: d2, lap: box2, targetCompound: "I", setId: "I1", stopNum: 1, label: "Weather Gamble: Immediate Intermediate Call", applied: false },
       ]);
     }
-  }, [drivers, selectedTeam, currentLapNum]);
+  }, [selectedTeam, currentLapNum, totalLaps]);
 
   const [is3DMapActive, setIs3DMapActive] = useState(false);
   const isMapDrivingLaps = activeTab === "timing" && is3DMapActive;
 
   const advanceRaceOneLap = useCallback(() => {
+    const maxLaps = totalLapsRef.current;
     const next = currentLapRef.current + 1;
-    if (next >= totalLaps) {
-      currentLapRef.current = totalLaps;
-      setCurrentLapNum(totalLaps);
-      timingTowerRef.current?.syncLapSimulation(totalLaps);
+    if (next >= maxLaps) {
+      currentLapRef.current = maxLaps;
+      setCurrentLapNum(maxLaps);
+      const finalGrid = timingTowerRef.current?.syncLapSimulation(maxLaps);
+      const resolvedGrid = finalGrid && finalGrid.length > 0 ? finalGrid : driversRef.current;
+      if (resolvedGrid && resolvedGrid.length > 0) {
+        driversRef.current = resolvedGrid;
+      }
       setIsAutoSimulating(false);
       setIsRaceFinishedModalOpen(true);
       setActiveFlag("CHEQUERED");
       f1Audio.playRadioBeep();
-      handleRecordRaceResult(selectedCircuit, drivers);
+      handleRecordRaceResult(selectedCircuitRef.current, resolvedGrid);
       return;
     }
     currentLapRef.current = next;
     setCurrentLapNum(next);
-    timingTowerRef.current?.syncLapSimulation(next);
-  }, [totalLaps, handleRecordRaceResult, selectedCircuit, drivers]);
+    const updatedGrid = timingTowerRef.current?.syncLapSimulation(next);
+    if (updatedGrid && updatedGrid.length > 0) {
+      driversRef.current = updatedGrid;
+    }
+  }, [handleRecordRaceResult]);
 
   // Master race simulation clock: runs fast lap-by-lap in Timing Matrix, defers to 3D full-lap completion on 3D Map
   useEffect(() => {
@@ -1004,7 +1117,9 @@ export default function App() {
                 aria-current={isActive ? "page" : undefined}
                 onClick={() => setActiveTab(tab.id)}
                 style={{
-                  all: "unset",
+                  borderTop: "none",
+                  borderLeft: "none",
+                  borderRight: "none",
                   cursor: "pointer",
                   padding: "4px 8px",
                   borderRadius: "12px",
@@ -1343,6 +1458,7 @@ export default function App() {
               onMapActiveChange={setIs3DMapActive}
               onAdvanceLap={advanceRaceOneLap}
               onSetLap={handleSetLap}
+              onFlagChange={setActiveFlag}
               playerTeam={selectedTeam}
               drivers={drivers}
               onExecutePitStop={handleExecutePitStop}
@@ -1410,10 +1526,11 @@ export default function App() {
       <StrategyGameGatewayModal
         isOpen={isGatewayOpen}
         initialTeam={selectedTeam}
+        onClose={safeStorageGet("gp_strategy_role") ? () => setIsGatewayOpen(false) : undefined}
         onLaunchGame={({ teamId }) => {
           if (teamId) handleSelectTeam(teamId);
           setIsGatewayOpen(false);
-          localStorage.setItem("gp_strategy_role", "team");
+          safeStorageSet("gp_strategy_role", "team");
           setActiveTab("timing");
         }}
       />

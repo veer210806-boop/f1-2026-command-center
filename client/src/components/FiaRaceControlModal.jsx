@@ -13,13 +13,13 @@ export default function FiaRaceControlModal({
   onStatusChange,
   bulletins = INITIAL_FIA_BULLETINS,
 }) {
-  const [statusOverride, setStatusOverride] = useState(null);
+  const [statusOverride, setStatusOverride] = useState({ base: currentStatus, value: currentStatus });
   const [activeFilter, setActiveFilter] = useState("ALL");
   const dialogRef = useModalDialog(isOpen, onClose);
-  const selectedStatus = statusOverride || currentStatus;
+  const selectedStatus = currentStatus !== statusOverride.base ? currentStatus : statusOverride.value;
 
   const handleSelectStatus = (code) => {
-    setStatusOverride(code);
+    setStatusOverride({ base: currentStatus, value: code });
     onStatusChange?.(code);
   };
 
@@ -171,6 +171,8 @@ export default function FiaRaceControlModal({
               return (
                 <button
                   key={flag.code}
+                  type="button"
+                  aria-pressed={isFlagActive}
                   onClick={() => handleSelectStatus(flag.code)}
                   style={{
                     background: isFlagActive ? flag.bg : "rgba(255,255,255,0.03)",
@@ -237,7 +239,12 @@ export default function FiaRaceControlModal({
                 fontWeight: "700",
               }}
             >
-              PIT DELTA: {selectedStatus === "SC" || selectedStatus === "VSC" ? "13.5s (SAVE 9.5s)" : "23.0s (NORMAL)"}
+              PIT DELTA:{" "}
+              {selectedStatus === "SC"
+                ? "13.5s (SAVE 9.0s)"
+                : selectedStatus === "VSC"
+                ? "15.2s (SAVE 7.3s)"
+                : "22.5s (NORMAL)"}
             </span>
           </div>
         </div>
@@ -250,6 +257,7 @@ export default function FiaRaceControlModal({
             borderBottom: "1px solid rgba(255, 255, 255, 0.06)",
             display: "flex",
             gap: "8px",
+            flexWrap: "wrap",
           }}
         >
           {[
@@ -260,6 +268,8 @@ export default function FiaRaceControlModal({
           ].map((tab) => (
             <button
               key={tab.id}
+              type="button"
+              aria-pressed={activeFilter === tab.id}
               onClick={() => setActiveFilter(tab.id)}
               style={{
                 background: activeFilter === tab.id ? "rgba(255,255,255,0.12)" : "transparent",
@@ -304,7 +314,9 @@ export default function FiaRaceControlModal({
                 key={b.id}
                 style={{
                   background: "rgba(18, 20, 32, 0.7)",
-                  border: "1px solid rgba(255, 255, 255, 0.08)",
+                  borderTop: "1px solid rgba(255, 255, 255, 0.08)",
+                  borderRight: "1px solid rgba(255, 255, 255, 0.08)",
+                  borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
                   borderLeft: `4px solid ${badgeColor}`,
                   borderRadius: "8px",
                   padding: "12px 16px",

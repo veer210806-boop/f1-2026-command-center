@@ -5,7 +5,7 @@
 // ============================================================
 import React, { useMemo, useRef } from "react";
 import { TEAM_COLORS_MAP } from "../data/constructors2026";
-import { computeSectorAndTrapTelemetry } from "../utils/raceSimEngine";
+import { computeSectorAndTrapTelemetry, parseTimeToSeconds } from "../utils/raceSimEngine";
 
 function ActiveAeroDemonstrator({
   mode = "Z-MODE",
@@ -189,7 +189,7 @@ function ActiveAeroDemonstrator({
             </span>
           </div>
           <div style={{ fontSize: "0.58rem", color: "var(--text-dim)", marginTop: "2px" }}>
-            Focus: #{selectedDriver?.num} {selectedDriver?.code} · +18 km/h burst
+            Focus: #{selectedDriver?.num || "—"} {selectedDriver?.code || "—"} · +18 km/h burst
           </div>
         </div>
         <button
@@ -263,7 +263,8 @@ export default function TimingSidebarTelemetry({
   const p2Color = TEAM_COLORS_MAP[p2.team]?.primary || "#3671e8";
   const isPreRace = effectiveLap <= 1;
   const gapText = isPreRace ? "START GRID" : (p2.interval && p2.interval !== "—" ? p2.interval : "+0.850s");
-  const isDrsClose = !isPreRace && (awsOvertakeModel?.probabilityPct || 0) >= 60;
+  const p2GapSec = parseTimeToSeconds(p2?.interval);
+  const isDrsClose = !isPreRace && ((p2GapSec > 0 && p2GapSec < 1.0) || (awsOvertakeModel?.probabilityPct || 0) >= 75);
 
   const radarMarkers = useMemo(() => {
     return drivers.slice(0, 6).map((drv, idx) => ({
@@ -444,7 +445,7 @@ export default function TimingSidebarTelemetry({
               <span>LEAD BATTLE: P1 vs P2</span>
             </span>
             <span style={{ fontSize: "0.60rem", fontFamily: "'Orbitron', monospace", color: isDrsClose ? "var(--neon-green)" : "#ffaa00", background: isDrsClose ? "rgba(0,204,68,0.2)" : "rgba(255,170,0,0.16)", border: `1px solid ${isDrsClose ? "rgba(0,204,68,0.4)" : "rgba(255,170,0,0.38)"}`, padding: "1px 5px", borderRadius: "3px", fontWeight: "800" }}>
-              {isPreRace ? "GRID LOCK" : isDrsClose ? "DRS WINDOW" : "MONITORING"}
+              {isPreRace ? "GRID LOCK" : isDrsClose ? "OVERRIDE WINDOW" : "MONITORING"}
             </span>
           </div>
 
@@ -487,7 +488,7 @@ export default function TimingSidebarTelemetry({
           </div>
 
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.60rem", fontFamily: "'Orbitron', monospace", color: "var(--text-dim)" }}>
-            <span>DRS CATCH PROBABILITY</span>
+            <span>OVERTAKE CATCH PROBABILITY</span>
             <span style={{ color: (awsOvertakeModel?.probabilityPct || 0) >= 70 ? "#00e676" : "#ffaa00", fontWeight: "700" }}>
               {awsOvertakeModel?.probability}
             </span>
@@ -531,7 +532,9 @@ export default function TimingSidebarTelemetry({
                   onKeyDown={(e) => handleTabKeyDown(e, idx)}
                   style={{
                     background: selected ? "rgba(0, 210, 190, 0.2)" : "rgba(255,255,255,0.04)",
-                    border: selected ? "1px solid var(--neon-cyan)" : "1px solid rgba(255,255,255,0.08)",
+                    borderTop: selected ? "1px solid var(--neon-cyan)" : "1px solid rgba(255,255,255,0.08)",
+                    borderRight: selected ? "1px solid var(--neon-cyan)" : "1px solid rgba(255,255,255,0.08)",
+                    borderLeft: selected ? "1px solid var(--neon-cyan)" : "1px solid rgba(255,255,255,0.08)",
                     borderBottom: selected ? "2px solid #ffffff" : "2px solid transparent",
                     color: selected ? "var(--neon-cyan)" : "var(--text-secondary)",
                     fontFamily: "'Orbitron', monospace",

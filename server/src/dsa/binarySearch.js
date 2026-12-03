@@ -11,6 +11,9 @@
  * @returns {object|null} Closest matching telemetry point
  */
 function binarySearchTelemetry(telemetryArray, targetDistance) {
+  if (!Array.isArray(telemetryArray) || telemetryArray.length === 0) return null;
+  if (!Number.isFinite(targetDistance)) return telemetryArray[0];
+
   let left  = 0;
   let right = telemetryArray.length - 1;
 
@@ -36,24 +39,4 @@ function binarySearchTelemetry(telemetryArray, targetDistance) {
   return distLeft <= distRight ? telemetryArray[left] : telemetryArray[right];
 }
 
-/**
- * Binary Search: Find a lap entry by lap number in a sorted lap array.
- * @param {Array} laps - Sorted array of { lap_number, ... }
- * @param {number} targetLap - Lap number to find
- * @returns {object|null}
- */
-function binarySearchLap(laps, targetLap) {
-  let left  = 0;
-  let right = laps.length - 1;
-
-  while (left <= right) {
-    const mid = Math.floor((left + right) / 2);
-    if (laps[mid].lap_number === targetLap) return laps[mid];
-    else if (laps[mid].lap_number < targetLap) left = mid + 1;
-    else right = mid - 1;
-  }
-
-  return null; // Not found
-}
-
-module.exports = { binarySearchTelemetry, binarySearchLap };
+module.exports = { binarySearchTelemetry };

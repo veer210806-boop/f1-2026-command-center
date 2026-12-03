@@ -44,14 +44,15 @@ function merge(left, right) {
  * @returns {Array} Sorted array (best value first)
  */
 function selectionSortByValueRatio(upgrades) {
+  if (!Array.isArray(upgrades)) return [];
   const arr = [...upgrades];
   const n = arr.length;
 
   for (let i = 0; i < n; i++) {
     let bestIdx = i;
     for (let j = i + 1; j < n; j++) {
-      const ratioJ    = arr[j].perf_points    / arr[j].cost;
-      const ratioBest = arr[bestIdx].perf_points / arr[bestIdx].cost;
+      const ratioJ    = arr[j].cost > 0 ? arr[j].perf_points / arr[j].cost : 0;
+      const ratioBest = arr[bestIdx].cost > 0 ? arr[bestIdx].perf_points / arr[bestIdx].cost : 0;
       if (ratioJ > ratioBest) bestIdx = j;
     }
     // Swap
@@ -68,13 +69,14 @@ function selectionSortByValueRatio(upgrades) {
  * @returns {object}       - Selected upgrades, total cost, total perf
  */
 function budgetKnapsack(upgrades, budget) {
-  const sorted    = selectionSortByValueRatio(upgrades);
-  const selected  = [];
-  let totalCost   = 0;
-  let totalPerf   = 0;
+  const safeBudget = Math.max(0, Number(budget) || 0);
+  const sorted     = selectionSortByValueRatio(upgrades);
+  const selected   = [];
+  let totalCost    = 0;
+  let totalPerf    = 0;
 
   for (const upgrade of sorted) {
-    if (totalCost + upgrade.cost <= budget) {
+    if (upgrade.cost > 0 && totalCost + upgrade.cost <= safeBudget) {
       selected.push(upgrade);
       totalCost += upgrade.cost;
       totalPerf += upgrade.perf_points;
@@ -85,7 +87,7 @@ function budgetKnapsack(upgrades, budget) {
     selected_upgrades: selected,
     total_cost:        totalCost,
     total_perf_points: totalPerf,
-    budget_remaining:  budget - totalCost,
+    budget_remaining:  safeBudget - totalCost,
   };
 }
 

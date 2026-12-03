@@ -1,5 +1,5 @@
 // ============================================================
-// routes/budgetRoutes.js — $135M cost cap & upgrade manager
+// routes/budgetRoutes.js — $215M 2026 cost cap & upgrade manager
 // ============================================================
 const express     = require("express");
 const router      = express.Router();
@@ -10,6 +10,23 @@ const path = require("path");
 const fs   = require("fs");
 
 const SEED_DIR = path.join(__dirname, "../seed");
+
+function escapeRegex(str = "") {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function findTeamByParam(teamParam = "") {
+  const cleaned = String(teamParam || "").trim();
+  if (!cleaned) return Promise.resolve(null);
+  const lower = cleaned.toLowerCase();
+  if (lower === "racing bulls" || lower === "rb" || lower === "vcarb") {
+    return TeamBudget.findOne({ team: { $in: ["RB", "Racing Bulls"] } });
+  }
+  return TeamBudget.findOne({ team: { $regex: `^${escapeRegex(cleaned)}$`, $options: "i" } }).then((exact) => {
+    if (exact) return exact;
+    return TeamBudget.findOne({ team: { $regex: escapeRegex(cleaned), $options: "i" } });
+  });
+}
 
 // GET all team budgets
 router.get("/", async (req, res) => {
@@ -28,9 +45,7 @@ router.get("/", async (req, res) => {
 // GET a specific team's budget
 router.get("/:team", async (req, res) => {
   try {
-    const team = await TeamBudget.findOne({
-      team: { $regex: req.params.team, $options: "i" },
-    });
+    const team = await findTeamByParam(req.params.team);
     if (!team) return res.status(404).json({ success: false, error: "Team not found" });
     res.json({
       success: true,
@@ -46,19 +61,29 @@ router.get("/:team", async (req, res) => {
 router.post("/purchase", async (req, res) => {
   try {
     const { team, upgradeName } = req.body;
+    if (!team || !upgradeName) {
+      return res.status(400).json({ success: false, error: "Both team and upgradeName are required." });
+    }
 
-    const teamDoc = await TeamBudget.findOne({ team: { $regex: team, $options: "i" } });
+    const teamDoc = await findTeamByParam(team);
     if (!teamDoc) return res.status(404).json({ success: false, error: "Team not found" });
 
     const remaining = teamDoc.total_budget - teamDoc.spent;
 
     // Get available upgrades from seed file
-    const filePath  = path.join(SEED_DIR, "available_upgrades.json");
+    const filePath = path.join(SEED_DIR, "available_upgrades.json");
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ success: false, error: "Upgrades catalog not found." });
+    }
     const available = JSON.parse(fs.readFileSync(filePath, "utf-8"));
     const upgradeData = available.find((u) => u.name === upgradeName);
 
     if (!upgradeData) {
       return res.status(404).json({ success: false, error: "Upgrade not found in shop" });
+    }
+
+    if ((teamDoc.upgrades || []).some((u) => u.name.toLowerCase() === upgradeData.name.toLowerCase())) {
+      return res.status(400).json({ success: false, error: `${upgradeData.name} is already installed on this chassis.` });
     }
 
     // Use OOP CarUpgrade class to validate purchase
@@ -81,19 +106,22 @@ router.post("/purchase", async (req, res) => {
 });
 
 // GET: Optimal upgrade recommendations using Knapsack (Greedy DSA)
-// Query: ?team=McLaren
+// Query: /optimizer/:team
 router.get("/optimizer/:team", async (req, res) => {
   try {
-    const teamDoc = await TeamBudget.findOne({
-      team: { $regex: req.params.team, $options: "i" },
-    });
+    const teamDoc = await findTeamByParam(req.params.team);
     if (!teamDoc) return res.status(404).json({ success: false, error: "Team not found" });
 
     const remaining = teamDoc.total_budget - teamDoc.spent;
 
-    // Get available (unpurchased) upgrades
-    const filePath  = path.join(SEED_DIR, "available_upgrades.json");
-    const available = JSON.parse(fs.readFileSync(filePath, "utf-8"));
+    // Filter out upgrades already installed on this constructor
+    const filePath = path.join(SEED_DIR, "available_upgrades.json");
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ success: false, error: "Upgrades catalog not found." });
+    }
+    const allCatalog = JSON.parse(fs.readFileSync(filePath, "utf-8"));
+    const ownedNames = new Set((teamDoc.upgrades || []).map((u) => String(u.name || "").toLowerCase()));
+    const available  = allCatalog.filter((u) => !ownedNames.has(String(u.name || "").toLowerCase()));
 
     // Run knapsack optimizer (Selection Sort + Greedy)
     const result = budgetKnapsack(available, remaining);

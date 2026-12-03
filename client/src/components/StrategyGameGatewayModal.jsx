@@ -13,7 +13,9 @@ export default function StrategyGameGatewayModal({
   onClose,
   initialTeam = "Ferrari",
 }) {
-  const [selectedTeamId, setSelectedTeamId] = useState(initialTeam || "Ferrari");
+  const [teamOverride, setTeamOverride] = useState({ base: initialTeam, value: initialTeam || "Ferrari" });
+  const selectedTeamId = initialTeam !== teamOverride.base ? (initialTeam || "Ferrari") : teamOverride.value;
+  const setSelectedTeamId = (id) => setTeamOverride({ base: initialTeam, value: id });
 
   const activeTeam = CONSTRUCTORS_2026.find((t) => t.id === selectedTeamId) || CONSTRUCTORS_2026[0];
   const activeLogo = TEAM_LOGOS_WHITE[activeTeam.id] || TEAM_LOGOS[activeTeam.id];

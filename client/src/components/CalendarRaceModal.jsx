@@ -191,11 +191,23 @@ const HISTORIC_WINNERS_MAP = {
     { year: 2023, driver: "Carlos Sainz", code: "SAI", team: "Ferrari", teamColor: "#E8002D" },
     { year: 2022, driver: "Sergio Pérez", code: "PER", team: "Red Bull", teamColor: "#1E41FF" },
   ],
-  united_states: [
-    { year: 2025, driver: "Charles Leclerc", code: "LEC", team: "Ferrari", teamColor: "#E8002D" },
+  austin: [
+    { year: 2025, driver: "Max Verstappen", code: "VER", team: "Red Bull", teamColor: "#1E41FF" },
     { year: 2024, driver: "Charles Leclerc", code: "LEC", team: "Ferrari", teamColor: "#E8002D" },
     { year: 2023, driver: "Max Verstappen", code: "VER", team: "Red Bull", teamColor: "#1E41FF" },
     { year: 2022, driver: "Max Verstappen", code: "VER", team: "Red Bull", teamColor: "#1E41FF" },
+  ],
+  united_states: [
+    { year: 2025, driver: "Max Verstappen", code: "VER", team: "Red Bull", teamColor: "#1E41FF" },
+    { year: 2024, driver: "Charles Leclerc", code: "LEC", team: "Ferrari", teamColor: "#E8002D" },
+    { year: 2023, driver: "Max Verstappen", code: "VER", team: "Red Bull", teamColor: "#1E41FF" },
+    { year: 2022, driver: "Max Verstappen", code: "VER", teamColor: "#1E41FF", team: "Red Bull" },
+  ],
+  madrid: [
+    { year: 2026, driver: "Inaugural Madring Debut", code: "SAI", team: "Madring 2026 Host", teamColor: "#FFC400" },
+    { year: 2025, driver: "Oscar Piastri (Spain)", code: "PIA", team: "McLaren", teamColor: "#FF8000" },
+    { year: 2024, driver: "Max Verstappen (Spain)", code: "VER", team: "Red Bull", teamColor: "#1E41FF" },
+    { year: 2023, driver: "Max Verstappen (Spain)", code: "VER", team: "Red Bull", teamColor: "#1E41FF" },
   ],
   mexico: [
     { year: 2025, driver: "Carlos Sainz", code: "SAI", team: "Ferrari", teamColor: "#E8002D" },
@@ -210,10 +222,9 @@ const HISTORIC_WINNERS_MAP = {
     { year: 2022, driver: "George Russell", code: "RUS", team: "Mercedes", teamColor: "#00D2BE" },
   ],
   las_vegas: [
-    { year: 2025, driver: "George Russell", code: "RUS", team: "Mercedes", teamColor: "#00D2BE" },
+    { year: 2025, driver: "Max Verstappen", code: "VER", team: "Red Bull", teamColor: "#1E41FF" },
     { year: 2024, driver: "George Russell", code: "RUS", team: "Mercedes", teamColor: "#00D2BE" },
     { year: 2023, driver: "Max Verstappen", code: "VER", team: "Red Bull", teamColor: "#1E41FF" },
-    { year: 2022, driver: "Max Verstappen", code: "VER", team: "Red Bull", teamColor: "#1E41FF" },
   ],
   qatar: [
     { year: 2025, driver: "Max Verstappen", code: "VER", team: "Red Bull", teamColor: "#1E41FF" },
@@ -472,6 +483,7 @@ export default function CalendarRaceModal({
 
               {/* 2-Column Split Grid */}
               <div
+                className="race-modal-split-grid"
                 style={{
                   display: "grid",
                   gridTemplateColumns: "1.22fr 1fr",
@@ -577,9 +589,12 @@ export default function CalendarRaceModal({
                       {/* 5 Sessions List */}
                       {modalSchedule.map((s, idx) => {
                         const sessionName = s.name || s.session || "";
-                        const isRace = sessionName.toLowerCase().includes("race") || sessionName.toLowerCase().includes("grand prix");
-                        const isQuali = sessionName.toLowerCase().includes("quali");
-                        const isSprint = sessionName.toLowerCase().includes("sprint");
+                        const lowerName = sessionName.toLowerCase();
+                        const isSprint = lowerName.includes("sprint") || s.type === "sprint" || s.type === "sprint_quali";
+                        const isSprintQuali = isSprint && (lowerName.includes("quali") || s.type === "sprint_quali");
+                        const isSprintRace = isSprint && !isSprintQuali;
+                        const isRace = !isSprint && (lowerName.includes("race") || lowerName.includes("grand prix") || s.type === "race");
+                        const isQuali = !isSprint && (lowerName.includes("quali") || s.type === "qualifying");
                         const isFP1 = sessionName === "Practice 1" || s.id === "fp1";
                         const isFP2 = sessionName === "Practice 2" || s.id === "fp2";
                         const isFP3 = sessionName === "Practice 3" || s.id === "fp3";
@@ -589,7 +604,17 @@ export default function CalendarRaceModal({
                         let badgeBorder = "rgba(0, 240, 255, 0.4)";
                         let badgeText = "FP1";
 
-                        if (isRace) {
+                        if (isSprintQuali) {
+                          badgeColor = "#facc15";
+                          badgeBg = "rgba(250, 204, 21, 0.16)";
+                          badgeBorder = "rgba(250, 204, 21, 0.5)";
+                          badgeText = "⚡ SQ";
+                        } else if (isSprintRace) {
+                          badgeColor = "#ff9800";
+                          badgeBg = "rgba(255, 152, 0, 0.18)";
+                          badgeBorder = "rgba(255, 152, 0, 0.55)";
+                          badgeText = "⚡ SPRINT";
+                        } else if (isRace) {
                           badgeColor = "#ff3d00";
                           badgeBg = "rgba(255, 61, 0, 0.18)";
                           badgeBorder = "rgba(255, 61, 0, 0.6)";
@@ -599,11 +624,11 @@ export default function CalendarRaceModal({
                           badgeBg = "rgba(192, 132, 252, 0.18)";
                           badgeBorder = "rgba(192, 132, 252, 0.55)";
                           badgeText = "🏁 QUALI";
-                        } else if (isFP3 || isSprint) {
+                        } else if (isFP3) {
                           badgeColor = "#2979ff";
                           badgeBg = "rgba(41, 121, 255, 0.16)";
                           badgeBorder = "rgba(41, 121, 255, 0.5)";
-                          badgeText = isSprint ? "⚡ SPRINT" : "FP3";
+                          badgeText = "FP3";
                         } else if (isFP2) {
                           badgeColor = "#00e676";
                           badgeBg = "rgba(0, 230, 118, 0.16)";
@@ -683,7 +708,11 @@ export default function CalendarRaceModal({
                                     border: `1px solid ${badgeBorder}`,
                                   }}
                                 >
-                                  {isRace
+                                  {isSprintQuali
+                                    ? "SQ1 / SQ2 / SQ3 · SPRINT GRID"
+                                    : isSprintRace
+                                    ? "~100 KM SPRINT · 8-1 PTS"
+                                    : isRace
                                     ? `${activeModalRace.laps} LAPS · 25 PTS`
                                     : isQuali
                                     ? "KNOCKOUT SHOOTOUT"
@@ -700,7 +729,11 @@ export default function CalendarRaceModal({
                                   textOverflow: "ellipsis",
                                 }}
                               >
-                                {isRace
+                                {isSprintQuali
+                                  ? "SQ1 / SQ2 / SQ3 Knockout Qualifying for Saturday Sprint Starting Order"
+                                  : isSprintRace
+                                  ? "100km Flat-Out Sprint Dash · Top 8 Score Championship Points (8-7-6-5-4-3-2-1)"
+                                  : isRace
                                   ? `Official 2026 World Championship Grand Prix · ${activeModalRace.laps} Laps · 25 Points to Winner`
                                   : isQuali
                                   ? "Q1 / Q2 / Q3 Knockout Shootout · Pole Position Battle & Official Grid Decider"
@@ -738,7 +771,7 @@ export default function CalendarRaceModal({
                     /* Tab 2: Track Guide & 2026 Specs */
                     <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                       {/* Split SVG Vector + Matrix */}
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1.15fr", gap: "8px", alignItems: "stretch" }}>
+                      <div className="race-modal-subgrid" style={{ display: "grid", gridTemplateColumns: "1fr 1.15fr", gap: "8px", alignItems: "stretch" }}>
                         <div
                           style={{
                             height: "160px",
@@ -834,8 +867,10 @@ export default function CalendarRaceModal({
                       <div
                         style={{
                           background: "rgba(0, 210, 190, 0.05)",
+                          borderTop: "1px solid rgba(0, 210, 190, 0.2)",
+                          borderRight: "1px solid rgba(0, 210, 190, 0.2)",
+                          borderBottom: "1px solid rgba(0, 210, 190, 0.2)",
                           borderLeft: "3px solid var(--neon-cyan)",
-                          border: "1px solid rgba(0, 210, 190, 0.2)",
                           borderRadius: "5px",
                           padding: "7px 10px",
                         }}
@@ -950,7 +985,7 @@ export default function CalendarRaceModal({
                     </div>
 
                     {/* 4 Winners Grid */}
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "6px" }}>
+                    <div className="race-modal-winners-grid" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "6px" }}>
                       {modalWinners.map((w, wIdx) => {
                         const faceUrl = getDriverFaceUrl(w.code);
                         const yearColor = w.year === 2025 ? "#ffd700" : w.year === 2024 ? "#e2e8f0" : w.year === 2023 ? "#fbbf24" : "#94a3b8";
@@ -1054,7 +1089,7 @@ export default function CalendarRaceModal({
                       <span>WEATHER BAROMETRICS & STRATEGY FORECAST</span>
                     </div>
 
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1.35fr", gap: "8px", alignItems: "stretch" }}>
+                    <div className="race-modal-subgrid" style={{ display: "grid", gridTemplateColumns: "1fr 1.35fr", gap: "8px", alignItems: "stretch" }}>
                       <div
                         style={{
                           background: "rgba(0,0,0,0.35)",
@@ -1141,25 +1176,28 @@ export default function CalendarRaceModal({
                       SET ACTIVE CIRCUIT
                     </button>
 
-                    <button
-                      onClick={() => onOpenRadio()}
-                      style={{
-                        background: "rgba(0, 210, 190, 0.15)",
-                        border: "1px solid rgba(0, 210, 190, 0.45)",
-                        color: "var(--neon-cyan)",
-                        padding: "6px 12px",
-                        borderRadius: "4px",
-                        fontFamily: "'Orbitron', monospace",
-                        fontSize: "0.70rem",
-                        fontWeight: "800",
-                        cursor: "pointer",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "5px",
-                      }}
-                    >
-                      <span>📻 GP RADIO</span>
-                    </button>
+                    {onOpenRadio && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenRadio?.()}
+                        style={{
+                          background: "rgba(0, 210, 190, 0.15)",
+                          border: "1px solid rgba(0, 210, 190, 0.45)",
+                          color: "var(--neon-cyan)",
+                          padding: "6px 12px",
+                          borderRadius: "4px",
+                          fontFamily: "'Orbitron', monospace",
+                          fontSize: "0.70rem",
+                          fontWeight: "800",
+                          cursor: "pointer",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "5px",
+                        }}
+                      >
+                        <span>📻 GP RADIO</span>
+                      </button>
+                    )}
 
                     <button
                       onClick={() => {

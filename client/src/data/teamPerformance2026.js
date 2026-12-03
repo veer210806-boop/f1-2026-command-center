@@ -165,7 +165,7 @@ export const TEAM_PERFORMANCE_2026 = {
       "High drag coefficient with active flaps closed",
       "Frequent changes in management and engineering leadership",
     ],
-    motorsportRank: 7,
+    motorsportRank: 8,
   },
   "Haas": {
     team: "Haas",
@@ -188,7 +188,7 @@ export const TEAM_PERFORMANCE_2026 = {
       "Development rate over a 24-round season compared to deep-pocket teams",
       "High thermal rear tire degradation in hot track temperatures",
     ],
-    motorsportRank: 8,
+    motorsportRank: 9,
   },
   "RB": {
     team: "RB",
@@ -211,7 +211,7 @@ export const TEAM_PERFORMANCE_2026 = {
       "Rear stability under heavy high-speed trail braking",
       "Inexperience in Lindblad managing 2026 fuel saving modes",
     ],
-    motorsportRank: 9,
+    motorsportRank: 7,
   },
   "Audi": {
     team: "Audi",

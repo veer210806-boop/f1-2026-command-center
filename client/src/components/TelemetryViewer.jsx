@@ -20,14 +20,14 @@ const ALL_TEAMMATE_PAIRS = [
   { d1: "VER", d2: "HAD", team: "Red Bull Racing", color: "#1E41FF", color2: "#FFD700", d1Num: 3,  d2Num: 6 },
   { d1: "NOR", d2: "PIA", team: "McLaren",         color: "#FF8000", color2: "#00F0FF", d1Num: 1,  d2Num: 81 },
   { d1: "LEC", d2: "HAM", team: "Ferrari",         color: "#E8002D", color2: "#FFE600", d1Num: 16, d2Num: 44 },
-  { d1: "RUS", d2: "ANT", team: "Mercedes",        color: "#00D2BE", color2: "#00d2be", d1Num: 63, d2Num: 12 },
+  { d1: "RUS", d2: "ANT", team: "Mercedes",        color: "#00D2BE", color2: "#94A3B8", d1Num: 63, d2Num: 12 },
   { d1: "ALO", d2: "STR", team: "Aston Martin",    color: "#229971", color2: "#CEDC00", d1Num: 14, d2Num: 18 },
   { d1: "ALB", d2: "SAI", team: "Williams",        color: "#00A0DE", color2: "#FF8700", d1Num: 23, d2Num: 55 },
   { d1: "GAS", d2: "COL", team: "Alpine",          color: "#0090FF", color2: "#FF87BC", d1Num: 10, d2Num: 43 },
   { d1: "OCO", d2: "BEA", team: "Haas",            color: "#B6BABD", color2: "#E8002D", d1Num: 31, d2Num: 87 },
   { d1: "LAW", d2: "LIN", team: "Racing Bulls",    color: "#6692FF", color2: "#00E5FF", d1Num: 30, d2Num: 41 },
   { d1: "HUL", d2: "BOR", team: "Audi",            color: "#E50027", color2: "#C0C0C0", d1Num: 27, d2Num: 5 },
-  { d1: "PER", d2: "BOT", team: "Cadillac",        color: "#FFC72C", color2: "#ffc72c", d1Num: 11, d2Num: 77 },
+  { d1: "PER", d2: "BOT", team: "Cadillac",        color: "#FFC72C", color2: "#F97316", d1Num: 11, d2Num: 77 },
 ];
 
 // Circuit-Specific Authentic Corner Maps
@@ -202,6 +202,14 @@ function TelemetryViewer({ selectedCircuit }) {
 
   const maxTrackDistance = activeProfile.length_m;
   const activeCircuitId = selectedCircuit?.circuit_id || "australia";
+  const clampedScrubPos = Math.min(maxTrackDistance, Math.max(0, scrubPos));
+  const radioPlaybackTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (radioPlaybackTimerRef.current) clearTimeout(radioPlaybackTimerRef.current);
+    };
+  }, []);
 
   // Fetch real OpenF1 teammate lap telemetry when switched to Real Data mode
   useEffect(() => {
@@ -212,12 +220,13 @@ function TelemetryViewer({ selectedCircuit }) {
       setIsLoadingOpenF1(true);
       setTelemetryNotice("Fetching fastest race lap telemetry from OpenF1 API...");
     });
-    fetchOpenF1TeammateTelemetry(activeCircuitId, selectedPair.d1, selectedPair.d2, 2024)
+    fetchOpenF1TeammateTelemetry(activeCircuitId, selectedPair.d1, selectedPair.d2, 2024, maxTrackDistance)
       .then((res) => {
         if (cancelled) return;
         setOpenF1Data(res);
         setIsLoadingOpenF1(false);
-        setTelemetryNotice(`OpenF1 ${res.sessionName}: ${res.d1Code} (${res.d1LapTime}) vs ${res.d2Code} (${res.d2LapTime})`);
+        const proxyNote = res.hasProxyFallback ? " (2024 constructor baseline)" : "";
+        setTelemetryNotice(`OpenF1 ${res.sessionName}${proxyNote}: ${res.d1Code} (${res.d1LapTime}) vs ${res.d2Code} (${res.d2LapTime})`);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -227,7 +236,7 @@ function TelemetryViewer({ selectedCircuit }) {
         setTelemetryNotice(`OpenF1 offline/unavailable (${err?.message || "fallback"}) — using 2026 physics profile.`);
       });
     return () => { cancelled = true; };
-  }, [telemetryMode, activeCircuitId, selectedPair.d1, selectedPair.d2]);
+  }, [telemetryMode, activeCircuitId, selectedPair.d1, selectedPair.d2, maxTrackDistance]);
 
   // Automated Real-Time Lap Scrubber Player (10Hz playback)
   useEffect(() => {
@@ -298,10 +307,10 @@ function TelemetryViewer({ selectedCircuit }) {
   // Closest telemetry point to current scrubber
   const currentPoint = useMemo(() => {
     return telemetryData.reduce((prev, curr) =>
-      Math.abs(curr.distance - scrubPos) < Math.abs(prev.distance - scrubPos) ? curr : prev,
+      Math.abs(curr.distance - clampedScrubPos) < Math.abs(prev.distance - clampedScrubPos) ? curr : prev,
       telemetryData[0]
     );
-  }, [telemetryData, scrubPos]);
+  }, [telemetryData, clampedScrubPos]);
 
   // Key metrics calculation
   const topSpeedD1 = Math.max(...telemetryData.map(p => p.d1_speed));
@@ -328,9 +337,12 @@ function TelemetryViewer({ selectedCircuit }) {
   const s3D1 = getSecAvg(sec3, "d1_speed");
   const s3D2 = getSecAvg(sec3, "d2_speed");
 
-  // Simulated lap delta in seconds
-  const lapDeltaSec = ((topSpeedD2 - topSpeedD1) * 0.015 + (minApexD2 - minApexD1) * 0.04).toFixed(3);
-  const fasterDriver = lapDeltaSec <= 0 ? selectedPair.d1 : selectedPair.d2;
+  // Simulated or OpenF1 integrated lap delta in seconds (positive = D1 ahead of D2)
+  const rawLapDelta = telemetryData.length > 0 && Number.isFinite(telemetryData[telemetryData.length - 1]?.time_delta)
+    ? -telemetryData[telemetryData.length - 1].time_delta
+    : (topSpeedD2 - topSpeedD1) * 0.015 + (minApexD2 - minApexD1) * 0.04;
+  const lapDeltaSec = rawLapDelta.toFixed(3);
+  const fasterDriver = rawLapDelta <= 0 ? selectedPair.d1 : selectedPair.d2;
 
   const handleSelectPair = (pair, idx) => {
     setSelectedPair(pair);
@@ -366,7 +378,8 @@ function TelemetryViewer({ selectedCircuit }) {
   const handlePlayVoiceRadio = (rad) => {
     setPlayingRadioId(rad.id);
     f1Audio.speakRadioMessage(rad.driver_name, `${rad.driver_code}: ${rad.message}`);
-    setTimeout(() => {
+    if (radioPlaybackTimerRef.current) clearTimeout(radioPlaybackTimerRef.current);
+    radioPlaybackTimerRef.current = setTimeout(() => {
       setPlayingRadioId(null);
     }, 4500);
   };
@@ -546,7 +559,9 @@ function TelemetryViewer({ selectedCircuit }) {
         <div
           style={{
             background: "linear-gradient(180deg, rgba(16, 20, 32, 0.98) 0%, rgba(10, 12, 20, 0.98) 100%)",
-            border: `1px solid ${d1Color}44`,
+            borderTop: `1px solid ${d1Color}44`,
+            borderRight: `1px solid ${d1Color}44`,
+            borderBottom: `1px solid ${d1Color}44`,
             borderLeft: `5px solid ${d1Color}`,
             borderRadius: "12px",
             padding: "16px",
@@ -738,9 +753,9 @@ function TelemetryViewer({ selectedCircuit }) {
             </div>
 
             <button
+              type="button"
               onClick={() => setIsRadioModalOpen(true)}
               style={{
-                all: "unset",
                 cursor: "pointer",
                 background: "rgba(0, 210, 190, 0.12)",
                 border: "1px solid rgba(0, 210, 190, 0.4)",
@@ -764,7 +779,9 @@ function TelemetryViewer({ selectedCircuit }) {
         <div
           style={{
             background: "linear-gradient(180deg, rgba(16, 20, 32, 0.98) 0%, rgba(10, 12, 20, 0.98) 100%)",
-            border: `1px solid ${d2Color}44`,
+            borderTop: `1px solid ${d2Color}44`,
+            borderBottom: `1px solid ${d2Color}44`,
+            borderLeft: `1px solid ${d2Color}44`,
             borderRight: `5px solid ${d2Color}`,
             borderRadius: "12px",
             padding: "16px",
@@ -887,9 +904,10 @@ function TelemetryViewer({ selectedCircuit }) {
 
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
             <button
+              type="button"
               onClick={() => setIsPlayingLap((p) => !p)}
               style={{
-                all: "unset",
+                border: "none",
                 cursor: "pointer",
                 background: isPlayingLap ? "linear-gradient(135deg, var(--neon-red), #b3001e)" : "linear-gradient(135deg, var(--neon-green), #00a83e)",
                 color: isPlayingLap ? "#ffffff" : "#000000",
@@ -938,9 +956,9 @@ function TelemetryViewer({ selectedCircuit }) {
             return (
               <button
                 key={c.distance_m}
+                type="button"
                 onClick={() => setScrubPos(c.distance_m)}
                 style={{
-                  all: "unset",
                   cursor: "pointer",
                   flex: "0 0 auto",
                   padding: "7px 11px",
@@ -983,10 +1001,11 @@ function TelemetryViewer({ selectedCircuit }) {
         <div style={{ marginBottom: "14px" }}>
           <input
             type="range"
+            aria-label="Track distance scrubber"
             min="0"
             max={maxTrackDistance}
             step="40"
-            value={scrubPos}
+            value={clampedScrubPos}
             onChange={(e) => setScrubPos(Number(e.target.value))}
             style={{ width: "100%", accentColor: "var(--neon-yellow)", cursor: "pointer", height: "6px" }}
           />
@@ -1121,9 +1140,10 @@ function TelemetryViewer({ selectedCircuit }) {
             ].map(tab => (
               <button
                 key={tab.id}
+                type="button"
                 onClick={() => setActiveChart(tab.id)}
                 style={{
-                  all: "unset",
+                  border: "none",
                   cursor: "pointer",
                   background: activeChart === tab.id ? "linear-gradient(135deg, var(--neon-red), #b3001e)" : "transparent",
                   color: activeChart === tab.id ? "#ffffff" : "var(--text-secondary)",
@@ -1256,9 +1276,10 @@ function TelemetryViewer({ selectedCircuit }) {
           {/* View Mode Toggle: Cards vs Table */}
           <div style={{ display: "flex", background: "rgba(0,0,0,0.3)", padding: "2px", borderRadius: "6px", border: "1px solid rgba(255,255,255,0.08)" }}>
             <button
+              type="button"
               onClick={() => setTableViewMode("cards")}
               style={{
-                all: "unset",
+                border: "none",
                 cursor: "pointer",
                 padding: "4px 10px",
                 borderRadius: "4px",
@@ -1272,9 +1293,10 @@ function TelemetryViewer({ selectedCircuit }) {
               🃏 VISUAL CARDS
             </button>
             <button
+              type="button"
               onClick={() => setTableViewMode("table")}
               style={{
-                all: "unset",
+                border: "none",
                 cursor: "pointer",
                 padding: "4px 10px",
                 borderRadius: "4px",
@@ -1308,10 +1330,21 @@ function TelemetryViewer({ selectedCircuit }) {
               return (
                 <div
                   key={pt.distance}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Jump telemetry scrubber to ${pt.label}`}
                   onClick={() => setScrubPos(pt.distance)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setScrubPos(pt.distance);
+                    }
+                  }}
                   style={{
                     background: isSelected ? "rgba(255,221,0,0.08)" : "rgba(255,255,255,0.02)",
-                    border: `1px solid ${isSelected ? "var(--neon-yellow)" : "rgba(255,255,255,0.06)"}`,
+                    borderTop: `1px solid ${isSelected ? "var(--neon-yellow)" : "rgba(255,255,255,0.06)"}`,
+                    borderRight: `1px solid ${isSelected ? "var(--neon-yellow)" : "rgba(255,255,255,0.06)"}`,
+                    borderBottom: `1px solid ${isSelected ? "var(--neon-yellow)" : "rgba(255,255,255,0.06)"}`,
                     borderLeft: `4px solid ${winColor}`,
                     borderRadius: "8px",
                     padding: "12px",
@@ -1384,7 +1417,14 @@ function TelemetryViewer({ selectedCircuit }) {
                   return (
                     <tr
                       key={pt.distance}
+                      tabIndex={0}
                       onClick={() => setScrubPos(pt.distance)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setScrubPos(pt.distance);
+                        }
+                      }}
                       style={{
                         borderBottom: "1px solid rgba(255,255,255,0.04)",
                         background: idx % 2 === 0 ? "rgba(255,255,255,0.015)" : "transparent",
@@ -1477,7 +1517,9 @@ function TelemetryViewer({ selectedCircuit }) {
                 key={rad.id}
                 style={{
                   background: "rgba(10, 12, 18, 0.85)",
-                  border: `1px solid ${cardAccent}33`,
+                  borderTop: `1px solid ${cardAccent}33`,
+                  borderRight: `1px solid ${cardAccent}33`,
+                  borderBottom: `1px solid ${cardAccent}33`,
                   borderLeft: `4px solid ${cardAccent}`,
                   borderRadius: "8px",
                   padding: "12px 14px",
@@ -1497,9 +1539,9 @@ function TelemetryViewer({ selectedCircuit }) {
                   </div>
 
                   <button
+                    type="button"
                     onClick={() => handlePlayVoiceRadio(rad)}
                     style={{
-                      all: "unset",
                       cursor: "pointer",
                       fontSize: "0.64rem",
                       fontFamily: "'Orbitron', monospace",

@@ -1,5 +1,5 @@
 // ============================================================
-// BudgetManager.jsx — Modern & Intuitive FIA $135.0M Cost Cap & R&D Studio
+// BudgetManager.jsx — Modern & Intuitive FIA $215.0M Cost Cap & R&D Studio
 // Broadcast-Grade Financial Cockpit, R&D Upgrade Cards Studio,
 // ATR Testing Regulations, Virtual Showroom Stage & AI Knapsack Optimizer
 // ============================================================
@@ -9,8 +9,9 @@ import {
 } from "recharts";
 import { getTeamLogo, TEAM_CARS } from "../data/f1MediaAssets2026";
 
-const API = import.meta.env.VITE_API_URL || "";
-const BUDGET_CAP = 135_000_000;
+const RAW_API = import.meta.env.VITE_API_URL || "";
+const API = RAW_API ? (RAW_API.replace(/\/+$/, "").endsWith("/api") ? RAW_API.replace(/\/+$/, "") : `${RAW_API.replace(/\/+$/, "")}/api`) : "";
+const BUDGET_CAP = 215_000_000;
 
 // ── Official 2026 Constructors' Championship Grid Financial Profiles ─────────
 const OFFICIAL_11_TEAMS = [
@@ -19,16 +20,16 @@ const OFFICIAL_11_TEAMS = [
     team: "McLaren",
     short: "MCL",
     color: "#FF8000",
-    spent: 118_400_000,
-    car_model: "MCL39",
+    spent: 188_600_000,
+    car_model: "MCL40",
     principal: "Andrea Stella",
     engine: "Mercedes 2026 Spec",
     atr_scale: 70, // 70% ATR allowance for Reigning Champions
     wind_tunnel_hours: 280,
     cfd_hours: 1400,
     efficiency_rating: "96.4%",
-    projected_finish: 132_800_000,
-    breakdown: { rd: 45_000_000, mfg: 33_200_000, ops: 26_000_000, log: 14_200_000 },
+    projected_finish: 211_500_000,
+    breakdown: { rd: 71_700_000, mfg: 52_900_000, ops: 41_400_000, log: 22_600_000 },
     upgrades: [
       { name: "Sidepod Undercut v4", category: "AERO", cost: 8_400_000, perf_points: 14, purchased: true },
       { name: "Floor Edge Vortices", category: "FLOOR", cost: 6_200_000, perf_points: 11, purchased: true },
@@ -39,7 +40,7 @@ const OFFICIAL_11_TEAMS = [
     team: "Ferrari",
     short: "FER",
     color: "#E8002D",
-    spent: 121_500_000,
+    spent: 193_500_000,
     car_model: "SF-26",
     principal: "Fred Vasseur",
     engine: "Ferrari 2026 E-Turbo",
@@ -47,8 +48,8 @@ const OFFICIAL_11_TEAMS = [
     wind_tunnel_hours: 300,
     cfd_hours: 1500,
     efficiency_rating: "94.8%",
-    projected_finish: 133_900_000,
-    breakdown: { rd: 46_200_000, mfg: 34_000_000, ops: 26_800_000, log: 14_500_000 },
+    projected_finish: 213_300_000,
+    breakdown: { rd: 73_600_000, mfg: 54_100_000, ops: 42_700_000, log: 23_100_000 },
     upgrades: [
       { name: "Active Front Wing Aero v5", category: "AERO", cost: 7_500_000, perf_points: 12, purchased: true },
       { name: "Rear Beam Wing Set", category: "AERO", cost: 5_300_000, perf_points: 9,  purchased: true },
@@ -59,7 +60,7 @@ const OFFICIAL_11_TEAMS = [
     team: "Red Bull Racing",
     short: "RBR",
     color: "#1E41FF",
-    spent: 123_800_000,
+    spent: 197_200_000,
     car_model: "RB22",
     principal: "Laurent Mekies",
     engine: "Red Bull Ford Powertrains",
@@ -67,8 +68,8 @@ const OFFICIAL_11_TEAMS = [
     wind_tunnel_hours: 320,
     cfd_hours: 1600,
     efficiency_rating: "95.2%",
-    projected_finish: 134_200_000,
-    breakdown: { rd: 47_500_000, mfg: 34_600_000, ops: 27_100_000, log: 14_600_000 },
+    projected_finish: 213_800_000,
+    breakdown: { rd: 75_700_000, mfg: 55_100_000, ops: 43_200_000, log: 23_200_000 },
     upgrades: [
       { name: "Floor Venturi Tunnels", category: "FLOOR", cost: 8_900_000, perf_points: 15, purchased: true },
       { name: "Engine Cover Shark Fin", category: "AERO", cost: 4_200_000, perf_points: 7,  purchased: true },
@@ -79,7 +80,7 @@ const OFFICIAL_11_TEAMS = [
     team: "Mercedes",
     short: "MER",
     color: "#00D2BE",
-    spent: 117_200_000,
+    spent: 186_700_000,
     car_model: "W17",
     principal: "Toto Wolff",
     engine: "Mercedes 2026 Hybrid",
@@ -87,8 +88,8 @@ const OFFICIAL_11_TEAMS = [
     wind_tunnel_hours: 340,
     cfd_hours: 1700,
     efficiency_rating: "93.5%",
-    projected_finish: 131_500_000,
-    breakdown: { rd: 44_200_000, mfg: 33_000_000, ops: 25_800_000, log: 14_200_000 },
+    projected_finish: 209_400_000,
+    breakdown: { rd: 70_400_000, mfg: 52_600_000, ops: 41_100_000, log: 22_600_000 },
     upgrades: [
       { name: "Front Suspension Geometry", category: "CHASSIS", cost: 6_700_000, perf_points: 10, purchased: true },
       { name: "Low Drag Rear Wing", category: "AERO", cost: 4_900_000, perf_points: 8, purchased: true },
@@ -97,18 +98,18 @@ const OFFICIAL_11_TEAMS = [
   {
     rank: 5,
     team: "Aston Martin",
-    short: "AST",
+    short: "AMR",
     color: "#229971",
-    spent: 114_600_000,
+    spent: 182_500_000,
     car_model: "AMR26",
-    principal: "Mike Krack",
+    principal: "Adrian Newey",
     engine: "Honda Works 2026 Spec",
     atr_scale: 90,
     wind_tunnel_hours: 360,
     cfd_hours: 1800,
     efficiency_rating: "91.8%",
-    projected_finish: 130_200_000,
-    breakdown: { rd: 43_000_000, mfg: 32_400_000, ops: 25_200_000, log: 14_000_000 },
+    projected_finish: 207_400_000,
+    breakdown: { rd: 68_500_000, mfg: 51_600_000, ops: 40_100_000, log: 22_300_000 },
     upgrades: [
       { name: "Honda Power Unit Intercooler", category: "PU", cost: 5_800_000, perf_points: 10, purchased: true },
       { name: "Carbon Fiber Diffuser Strakes", category: "FLOOR", cost: 4_500_000, perf_points: 8, purchased: true },
@@ -116,78 +117,78 @@ const OFFICIAL_11_TEAMS = [
   },
   {
     rank: 6,
-    team: "Alpine",
-    short: "ALP",
-    color: "#0090FF",
-    spent: 106_500_000,
-    car_model: "A526",
-    principal: "Oliver Oakes",
-    engine: "Mercedes Customer PU",
+    team: "Williams",
+    short: "WIL",
+    color: "#00A0DE",
+    spent: 174_900_000,
+    car_model: "FW48",
+    principal: "James Vowles",
+    engine: "Mercedes 2026 Spec",
     atr_scale: 95,
     wind_tunnel_hours: 380,
     cfd_hours: 1900,
-    efficiency_rating: "89.4%",
-    projected_finish: 125_800_000,
-    breakdown: { rd: 39_500_000, mfg: 30_200_000, ops: 23_800_000, log: 13_000_000 },
+    efficiency_rating: "90.1%",
+    projected_finish: 201_500_000,
+    breakdown: { rd: 65_000_000, mfg: 49_800_000, ops: 39_100_000, log: 21_000_000 },
     upgrades: [
-      { name: "Active Wing Endplates", category: "AERO", cost: 4_200_000, perf_points: 7, purchased: true },
+      { name: "Titanium Gearbox Casing", category: "CHASSIS", cost: 5_100_000, perf_points: 8, purchased: true },
     ],
   },
   {
     rank: 7,
-    team: "Haas",
-    short: "HAS",
-    color: "#B6BABD",
-    spent: 103_200_000,
-    car_model: "VF-26",
-    principal: "Ayao Komatsu",
-    engine: "Ferrari Customer PU",
-    atr_scale: 100,
-    wind_tunnel_hours: 400,
-    cfd_hours: 2000,
-    efficiency_rating: "88.2%",
-    projected_finish: 122_400_000,
-    breakdown: { rd: 38_000_000, mfg: 29_500_000, ops: 23_200_000, log: 12_500_000 },
-    upgrades: [
-      { name: "Rear Brake Duct Vortex Scoops", category: "BRAKES", cost: 3_100_000, perf_points: 5, purchased: true },
-    ],
-  },
-  {
-    rank: 8,
     team: "Racing Bulls",
     short: "RBF",
     color: "#6692FF",
-    spent: 105_800_000,
+    spent: 168_500_000,
     car_model: "VCARB 03",
-    principal: "Peter Bayer",
+    principal: "Alan Permane",
     engine: "Red Bull Ford Powertrains",
-    atr_scale: 105,
-    wind_tunnel_hours: 420,
-    cfd_hours: 2100,
+    atr_scale: 100,
+    wind_tunnel_hours: 400,
+    cfd_hours: 2000,
     efficiency_rating: "89.6%",
-    projected_finish: 124_600_000,
-    breakdown: { rd: 39_200_000, mfg: 30_100_000, ops: 23_700_000, log: 12_800_000 },
+    projected_finish: 198_400_000,
+    breakdown: { rd: 62_400_000, mfg: 47_900_000, ops: 37_800_000, log: 20_400_000 },
     upgrades: [
       { name: "Front Wing Flap Slats", category: "AERO", cost: 3_900_000, perf_points: 6, purchased: true },
     ],
   },
   {
+    rank: 8,
+    team: "Alpine",
+    short: "ALP",
+    color: "#0090FF",
+    spent: 169_600_000,
+    car_model: "A526",
+    principal: "Flavio Briatore / Steve Nielsen",
+    engine: "Mercedes Customer PU",
+    atr_scale: 105,
+    wind_tunnel_hours: 420,
+    cfd_hours: 2100,
+    efficiency_rating: "89.4%",
+    projected_finish: 200_300_000,
+    breakdown: { rd: 62_900_000, mfg: 48_100_000, ops: 37_900_000, log: 20_700_000 },
+    upgrades: [
+      { name: "Active Wing Endplates", category: "AERO", cost: 4_200_000, perf_points: 7, purchased: true },
+    ],
+  },
+  {
     rank: 9,
-    team: "Williams",
-    short: "WIL",
-    color: "#00A0DE",
-    spent: 108_200_000,
-    car_model: "FW48",
-    principal: "James Vowles",
-    engine: "Mercedes 2026 Spec",
+    team: "Haas",
+    short: "HAA",
+    color: "#B6BABD",
+    spent: 164_400_000,
+    car_model: "VF-26",
+    principal: "Ayao Komatsu",
+    engine: "Ferrari Customer PU",
     atr_scale: 110,
     wind_tunnel_hours: 440,
     cfd_hours: 2200,
-    efficiency_rating: "90.1%",
-    projected_finish: 126_500_000,
-    breakdown: { rd: 40_200_000, mfg: 30_800_000, ops: 24_200_000, log: 13_000_000 },
+    efficiency_rating: "88.2%",
+    projected_finish: 194_900_000,
+    breakdown: { rd: 60_500_000, mfg: 47_000_000, ops: 37_000_000, log: 19_900_000 },
     upgrades: [
-      { name: "Titanium Gearbox Casing", category: "CHASSIS", cost: 5_100_000, perf_points: 8, purchased: true },
+      { name: "Rear Brake Duct Vortex Scoops", category: "BRAKES", cost: 3_100_000, perf_points: 5, purchased: true },
     ],
   },
   {
@@ -195,7 +196,7 @@ const OFFICIAL_11_TEAMS = [
     team: "Audi",
     short: "AUD",
     color: "#E50027",
-    spent: 112_000_000,
+    spent: 178_400_000,
     car_model: "R26",
     principal: "Mattia Binotto",
     engine: "Audi Works PU",
@@ -203,8 +204,8 @@ const OFFICIAL_11_TEAMS = [
     wind_tunnel_hours: 460,
     cfd_hours: 2300,
     efficiency_rating: "91.2%",
-    projected_finish: 129_000_000,
-    breakdown: { rd: 42_000_000, mfg: 31_500_000, ops: 25_000_000, log: 13_500_000 },
+    projected_finish: 205_400_000,
+    breakdown: { rd: 66_900_000, mfg: 50_200_000, ops: 39_800_000, log: 21_500_000 },
     upgrades: [
       { name: "Audi High-Voltage Inverter Pack", category: "PU", cost: 7_200_000, perf_points: 12, purchased: true },
     ],
@@ -214,16 +215,16 @@ const OFFICIAL_11_TEAMS = [
     team: "Cadillac",
     short: "CAD",
     color: "#FFC72C",
-    spent: 102_400_000,
-    car_model: "CAD-26",
-    principal: "Mario Andretti",
+    spent: 163_100_000,
+    car_model: "CAD-01",
+    principal: "Marcin Budkowski",
     engine: "Ferrari Customer PU",
     atr_scale: 120, // New Entrant maximum ATR testing allowance
     wind_tunnel_hours: 480,
     cfd_hours: 2400,
     efficiency_rating: "87.5%",
-    projected_finish: 121_000_000,
-    breakdown: { rd: 37_500_000, mfg: 29_200_000, ops: 23_000_000, log: 12_700_000 },
+    projected_finish: 192_700_000,
+    breakdown: { rd: 59_700_000, mfg: 46_500_000, ops: 36_600_000, log: 20_300_000 },
     upgrades: [
       { name: "Cadillac Chassis Monocoque v1", category: "CHASSIS", cost: 6_400_000, perf_points: 10, purchased: true },
     ],
@@ -289,10 +290,16 @@ function BudgetManager() {
         if (res?.data && res.data.length > 0) {
           setTeams((prevTeams) =>
             prevTeams.map((baseTeam) => {
-              const backendMatch = res.data.find(
-                (bt) => bt.team.toLowerCase().trim() === baseTeam.team.toLowerCase().trim()
-              );
-              return backendMatch ? { ...baseTeam, ...backendMatch } : baseTeam;
+              const baseLower = baseTeam.team.toLowerCase().trim();
+              const backendMatch = res.data.find((bt) => {
+                const btLower = String(bt.team || "").toLowerCase().trim();
+                return (
+                  btLower === baseLower ||
+                  (baseLower === "racing bulls" && btLower === "rb") ||
+                  (baseLower === "rb" && btLower === "racing bulls")
+                );
+              });
+              return backendMatch ? { ...baseTeam, ...backendMatch, team: baseTeam.team } : baseTeam;
             })
           );
         }
@@ -394,11 +401,20 @@ function BudgetManager() {
 
   // Quarterly Financial Chart Data
   const quarterlySpendData = useMemo(() => [
-    { quarter: "Q1 R1-6", spend: Math.round((currentTeam.spent * 0.28) / 1_000_000), cap: 33.75, label: "Flyaways" },
-    { quarter: "Q2 R7-12", spend: Math.round((currentTeam.spent * 0.26) / 1_000_000), cap: 33.75, label: "Europe" },
-    { quarter: "Q3 R13-18", spend: Math.round((currentTeam.spent * 0.24) / 1_000_000), cap: 33.75, label: "Americas" },
-    { quarter: "Q4 R19-24", spend: Math.round((currentTeam.spent * 0.22) / 1_000_000), cap: 33.75, label: "Finale" },
+    { quarter: "Q1 R1-6", spend: Math.round((currentTeam.spent * 0.28) / 1_000_000), cap: 53.75, label: "Flyaways" },
+    { quarter: "Q2 R7-12", spend: Math.round((currentTeam.spent * 0.26) / 1_000_000), cap: 53.75, label: "Europe" },
+    { quarter: "Q3 R13-18", spend: Math.round((currentTeam.spent * 0.24) / 1_000_000), cap: 53.75, label: "Americas" },
+    { quarter: "Q4 R19-24", spend: Math.round((currentTeam.spent * 0.22) / 1_000_000), cap: 53.75, label: "Finale" },
   ], [currentTeam.spent]);
+
+  const anyBreach = useMemo(() => teams.some((t) => (t.spent || 0) > BUDGET_CAP), [teams]);
+  const deptTotal = Math.max(
+    1,
+    (currentTeam.breakdown?.rd || 0) +
+      (currentTeam.breakdown?.mfg || 0) +
+      (currentTeam.breakdown?.ops || 0) +
+      (currentTeam.breakdown?.log || 0)
+  );
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "14px", width: "100%", paddingBottom: "32px" }}>
@@ -441,19 +457,31 @@ function BudgetManager() {
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
             <span style={{ fontSize: "1.1rem" }}>💼</span>
             <span style={{ fontFamily: "'Orbitron', monospace", fontSize: "0.85rem", fontWeight: "900", color: "#ffffff", letterSpacing: "0.06em" }}>
-              FIA $135.0M COST CAP & R&D LAB
+              FIA $215.0M COST CAP & R&D LAB
             </span>
-            <span style={{ fontSize: "0.65rem", background: "rgba(0,204,68,0.14)", color: "var(--neon-green)", border: "1px solid rgba(0,204,68,0.3)", padding: "2px 8px", borderRadius: "10px", fontFamily: "'Orbitron', monospace", fontWeight: "800" }}>
-              🟢 ALL 11 TEAMS LEGAL
+            <span
+              style={{
+                fontSize: "0.65rem",
+                background: anyBreach ? "rgba(232,0,45,0.18)" : "rgba(0,204,68,0.14)",
+                color: anyBreach ? "var(--neon-red)" : "var(--neon-green)",
+                border: anyBreach ? "1px solid rgba(232,0,45,0.45)" : "1px solid rgba(0,204,68,0.3)",
+                padding: "2px 8px",
+                borderRadius: "10px",
+                fontFamily: "'Orbitron', monospace",
+                fontWeight: "800",
+              }}
+            >
+              {anyBreach ? "🔴 CAP BREACH FLAGGED" : "🟢 ALL 11 TEAMS LEGAL"}
             </span>
           </div>
 
           {/* View Mode Toggle: Workbench vs Grid Audit */}
           <div style={{ display: "flex", background: "rgba(0,0,0,0.3)", padding: "2px", borderRadius: "6px", border: "1px solid rgba(255,255,255,0.08)", gap: "4px" }}>
             <button
+              type="button"
               onClick={() => setViewMode("DASHBOARD")}
               style={{
-                all: "unset",
+                border: "none",
                 cursor: "pointer",
                 padding: "5px 12px",
                 borderRadius: "5px",
@@ -469,9 +497,10 @@ function BudgetManager() {
               🏎️ TEAM WORKBENCH
             </button>
             <button
+              type="button"
               onClick={() => setViewMode("STANDINGS")}
               style={{
-                all: "unset",
+                border: "none",
                 cursor: "pointer",
                 padding: "5px 12px",
                 borderRadius: "5px",
@@ -513,7 +542,6 @@ function BudgetManager() {
                   setOptimizerResult(null);
                 }}
                 style={{
-                  all: "unset",
                   cursor: "pointer",
                   flex: "0 0 auto",
                   display: "flex",
@@ -524,7 +552,9 @@ function BudgetManager() {
                   background: isSelected
                     ? `linear-gradient(135deg, ${t.color}25 0%, rgba(20,24,36,0.95) 100%)`
                     : "rgba(255,255,255,0.025)",
-                  border: `1px solid ${isSelected ? t.color : "rgba(255,255,255,0.08)"}`,
+                  borderTop: `1px solid ${isSelected ? t.color : "rgba(255,255,255,0.08)"}`,
+                  borderRight: `1px solid ${isSelected ? t.color : "rgba(255,255,255,0.08)"}`,
+                  borderBottom: `1px solid ${isSelected ? t.color : "rgba(255,255,255,0.08)"}`,
                   borderLeft: `4px solid ${t.color}`,
                   boxShadow: isSelected ? `0 4px 16px ${t.color}35` : "none",
                   transition: "all 0.15s ease",
@@ -561,6 +591,7 @@ function BudgetManager() {
         <>
           {/* ════════ 2. HERO TEAM FINANCIAL COCKPIT (CLEAN, 3-COLUMN) ════════ */}
           <div
+            className="budget-hero-grid"
             style={{
               display: "grid",
               gridTemplateColumns: "1.2fr 1.5fr 1fr",
@@ -572,7 +603,9 @@ function BudgetManager() {
             <div
               style={{
                 background: "linear-gradient(180deg, rgba(16, 20, 32, 0.98) 0%, rgba(10, 12, 20, 0.98) 100%)",
-                border: `1px solid ${currentTeam.color}44`,
+                borderTop: `1px solid ${currentTeam.color}44`,
+                borderRight: `1px solid ${currentTeam.color}44`,
+                borderBottom: `1px solid ${currentTeam.color}44`,
                 borderLeft: `5px solid ${currentTeam.color}`,
                 borderRadius: "12px",
                 padding: "16px",
@@ -656,8 +689,39 @@ function BudgetManager() {
                   <span style={{ fontSize: "0.68rem", fontFamily: "'Orbitron', monospace", color: "var(--text-secondary)", letterSpacing: "0.08em", fontWeight: "800" }}>
                     COST CAP CONSUMPTION METER
                   </span>
-                  <span style={{ fontSize: "0.68rem", background: "rgba(0,204,68,0.15)", color: "var(--neon-green)", border: "1px solid rgba(0,204,68,0.3)", padding: "2px 8px", borderRadius: "4px", fontFamily: "'Orbitron', monospace", fontWeight: "900" }}>
-                    🟢 FIA COMPLIANT
+                  <span
+                    style={{
+                      fontSize: "0.68rem",
+                      background:
+                        currentTeam.spent > BUDGET_CAP
+                          ? "rgba(232,0,45,0.2)"
+                          : spentPercent >= 95
+                          ? "rgba(255,170,0,0.18)"
+                          : "rgba(0,204,68,0.15)",
+                      color:
+                        currentTeam.spent > BUDGET_CAP
+                          ? "var(--neon-red)"
+                          : spentPercent >= 95
+                          ? "#ffaa00"
+                          : "var(--neon-green)",
+                      border: `1px solid ${
+                        currentTeam.spent > BUDGET_CAP
+                          ? "rgba(232,0,45,0.5)"
+                          : spentPercent >= 95
+                          ? "rgba(255,170,0,0.45)"
+                          : "rgba(0,204,68,0.3)"
+                      }`,
+                      padding: "2px 8px",
+                      borderRadius: "4px",
+                      fontFamily: "'Orbitron', monospace",
+                      fontWeight: "900",
+                    }}
+                  >
+                    {currentTeam.spent > BUDGET_CAP
+                      ? "🔴 CAP BREACH"
+                      : spentPercent >= 95
+                      ? "⚠️ 95% WARNING"
+                      : "🟢 FIA COMPLIANT"}
                   </span>
                 </div>
 
@@ -665,13 +729,13 @@ function BudgetManager() {
                   <div>
                     <div style={{ fontSize: "0.64rem", color: "var(--text-dim)", fontFamily: "'Orbitron', monospace" }}>BUDGET EXPENDITURE</div>
                     <div style={{ fontFamily: "'Orbitron', monospace", fontSize: "1.7rem", fontWeight: "900", color: spentPercent > 90 ? "var(--neon-red)" : "#ffffff" }}>
-                      {fmt$(currentTeam.spent)} <span style={{ fontSize: "0.85rem", color: "var(--text-dim)", fontWeight: "600" }}>/ $135.0M</span>
+                      {fmt$(currentTeam.spent)} <span style={{ fontSize: "0.85rem", color: "var(--text-dim)", fontWeight: "600" }}>/ $215.0M</span>
                     </div>
                   </div>
 
                   <div style={{ textAlign: "right" }}>
                     <div style={{ fontSize: "0.64rem", color: "var(--text-dim)", fontFamily: "'Orbitron', monospace" }}>REMAINING HEADROOM</div>
-                    <div style={{ fontFamily: "'Orbitron', monospace", fontSize: "1.4rem", fontWeight: "900", color: "var(--neon-green)" }}>
+                    <div style={{ fontFamily: "'Orbitron', monospace", fontSize: "1.4rem", fontWeight: "900", color: remainingBudget < 0 ? "var(--neon-red)" : "var(--neon-green)" }}>
                       {fmt$(remainingBudget)}
                     </div>
                   </div>
@@ -689,7 +753,7 @@ function BudgetManager() {
                       background: "#ff0055",
                       zIndex: 3,
                     }}
-                    title="95% Minor Breach Threshold ($128.25M)"
+                    title="95% Minor Breach Threshold ($204.25M)"
                   />
                   <div
                     style={{
@@ -706,15 +770,15 @@ function BudgetManager() {
 
                 <div style={{ display: "flex", justifyContent: "space-between", marginTop: "6px", fontSize: "0.64rem", color: "var(--text-dim)", fontFamily: "'Orbitron', monospace" }}>
                   <span>$0 (START)</span>
-                  <span>$67.5M (50%)</span>
-                  <span style={{ color: "#ffaa00" }}>$128.25M (95% LIMIT)</span>
-                  <span style={{ color: "var(--neon-red)" }}>$135.0M (CEILING)</span>
+                  <span>$107.5M (50%)</span>
+                  <span style={{ color: "#ffaa00" }}>$204.25M (95% LIMIT)</span>
+                  <span style={{ color: "var(--neon-red)" }}>$215.0M (CEILING)</span>
                 </div>
               </div>
 
               <div style={{ fontSize: "0.72rem", color: "var(--text-secondary)", borderTop: "1px solid rgba(255,255,255,0.06)", paddingTop: "8px", display: "flex", justifyContent: "space-between" }}>
-                <span>Burn Rate: <strong style={{ color: "#fff" }}>$4.9M / GP</strong></span>
-                <span>Headroom: <strong style={{ color: "var(--neon-green)" }}>{(100 - spentPercent).toFixed(1)}% Available</strong></span>
+                <span>Burn Rate: <strong style={{ color: "#fff" }}>{`$${(currentTeam.spent / 24_000_000).toFixed(1)}M`} / GP</strong></span>
+                <span>Headroom: <strong style={{ color: remainingBudget < 0 ? "var(--neon-red)" : "var(--neon-green)" }}>{Math.max(0, 100 - spentPercent).toFixed(1)}% Available</strong></span>
               </div>
             </div>
 
@@ -753,9 +817,9 @@ function BudgetManager() {
               {/* Action Buttons: Auto-Optimize & Reset */}
               <div style={{ display: "flex", flexDirection: "column", gap: "6px", marginTop: "12px" }}>
                 <button
+                  type="button"
                   onClick={handleRunOptimizer}
                   style={{
-                    all: "unset",
                     cursor: "pointer",
                     background: "rgba(0, 136, 255, 0.15)",
                     border: "1px solid var(--neon-blue)",
@@ -774,9 +838,9 @@ function BudgetManager() {
                 </button>
 
                 <button
+                  type="button"
                   onClick={handleResetTeam}
                   style={{
-                    all: "unset",
                     cursor: "pointer",
                     background: "rgba(255, 255, 255, 0.04)",
                     border: "1px solid rgba(255, 255, 255, 0.1)",
@@ -830,9 +894,9 @@ function BudgetManager() {
                   return (
                     <button
                       key={chip.cat}
+                      type="button"
                       onClick={() => setActiveCategory(chip.cat)}
                       style={{
-                        all: "unset",
                         cursor: "pointer",
                         background: isCatActive ? "linear-gradient(135deg, var(--neon-blue), #0055cc)" : "rgba(255,255,255,0.04)",
                         border: isCatActive ? "1px solid #3399ff" : "1px solid rgba(255,255,255,0.08)",
@@ -907,7 +971,7 @@ function BudgetManager() {
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
+                gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 260px), 1fr))",
                 gap: "12px",
               }}
             >
@@ -987,7 +1051,7 @@ function BudgetManager() {
           </div>
 
           {/* ════════ 4. INSTALLED PACKAGES & EXPENSE ANALYTICS ════════ */}
-          <div style={{ display: "grid", gridTemplateColumns: "1.1fr 1fr", gap: "14px" }}>
+          <div className="budget-split-grid" style={{ display: "grid", gridTemplateColumns: "1.1fr 1fr", gap: "14px" }}>
             
             {/* Installed Packages List */}
             <div
@@ -1023,8 +1087,10 @@ function BudgetManager() {
                         alignItems: "center",
                         padding: "8px 12px",
                         background: "rgba(0,204,68,0.04)",
+                        borderTop: "1px solid rgba(0,204,68,0.2)",
+                        borderRight: "1px solid rgba(0,204,68,0.2)",
+                        borderBottom: "1px solid rgba(0,204,68,0.2)",
                         borderLeft: "3px solid var(--neon-green)",
-                        border: "1px solid rgba(0,204,68,0.2)",
                         borderRadius: "6px",
                       }}
                     >
@@ -1042,9 +1108,9 @@ function BudgetManager() {
                           +{u.perf_points} pts
                         </span>
                         <button
+                          type="button"
                           onClick={() => handleUninstall(u.name)}
                           style={{
-                            all: "unset",
                             cursor: "pointer",
                             fontSize: "0.66rem",
                             color: "var(--text-dim)",
@@ -1082,7 +1148,7 @@ function BudgetManager() {
                   QUARTERLY R&D RUN-RATE ($M)
                 </span>
                 <span style={{ fontSize: "0.66rem", fontFamily: "'Orbitron', monospace", color: "var(--text-dim)" }}>
-                  CEILING: $33.75M / QTR
+                  CEILING: $53.75M / QTR
                 </span>
               </div>
 
@@ -1090,12 +1156,12 @@ function BudgetManager() {
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={quarterlySpendData} margin={{ top: 5, right: 6, left: -22, bottom: 0 }}>
                     <XAxis dataKey="quarter" stroke="#555" tick={{ fontSize: 9, fontFamily: "'Orbitron', monospace" }} />
-                    <YAxis domain={[0, 40]} stroke="#555" tick={{ fontSize: 9, fontFamily: "'Orbitron', monospace" }} />
+                    <YAxis domain={[0, 65]} stroke="#555" tick={{ fontSize: 9, fontFamily: "'Orbitron', monospace" }} />
                     <Tooltip
                       contentStyle={{ background: "#0c0d15", border: "1px solid rgba(255,255,255,0.25)", borderRadius: "6px", fontSize: "0.72rem", fontFamily: "'Orbitron', monospace" }}
                       formatter={(val) => [`$${val}M Spent`, "Expenditure"]}
                     />
-                    <ReferenceLine y={33.75} stroke="#ff0055" strokeDasharray="4 2" />
+                    <ReferenceLine y={53.75} stroke="#ff0055" strokeDasharray="4 2" />
                     <Bar dataKey="spend" radius={[4, 4, 0, 0]}>
                       {quarterlySpendData.map((entry, index) => (
                         <Cell key={`cell-${index}`} fill={currentTeam.color || "#00d2be"} />
@@ -1108,23 +1174,26 @@ function BudgetManager() {
               {/* Cost Allocation Mini Bars */}
               <div style={{ display: "flex", flexDirection: "column", gap: "6px", borderTop: "1px solid rgba(255,255,255,0.06)", paddingTop: "8px" }}>
                 {[
-                  { name: "R&D & Wind Tunnel", amt: currentTeam.breakdown?.rd || 45_000_000, pct: 38, color: "var(--neon-blue)" },
-                  { name: "Manufacturing & Spares", amt: currentTeam.breakdown?.mfg || 33_200_000, pct: 28, color: "var(--neon-green)" },
-                  { name: "Trackside Operations", amt: currentTeam.breakdown?.ops || 26_000_000, pct: 22, color: "var(--neon-yellow)" },
-                  { name: "Logistics & Hospitality", amt: currentTeam.breakdown?.log || 14_200_000, pct: 12, color: "#bf7fff" },
-                ].map((item) => (
+                  { name: "R&D & Wind Tunnel", amt: currentTeam.breakdown?.rd || 68_000_000, color: "var(--neon-blue)" },
+                  { name: "Manufacturing & Spares", amt: currentTeam.breakdown?.mfg || 50_000_000, color: "var(--neon-green)" },
+                  { name: "Trackside Operations", amt: currentTeam.breakdown?.ops || 40_000_000, color: "var(--neon-yellow)" },
+                  { name: "Logistics & Hospitality", amt: currentTeam.breakdown?.log || 22_000_000, color: "#bf7fff" },
+                ].map((item) => {
+                  const itemPct = Math.round((item.amt / deptTotal) * 100);
+                  return (
                   <div key={item.name} style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.68rem" }}>
                       <span style={{ color: "var(--text-secondary)" }}>{item.name}</span>
                       <span style={{ fontFamily: "'Orbitron', monospace", color: item.color, fontWeight: "800" }}>
-                        {fmt$(item.amt)} ({item.pct}%)
+                        {fmt$(item.amt)} ({itemPct}%)
                       </span>
                     </div>
                     <div style={{ height: "4px", background: "rgba(255,255,255,0.06)", borderRadius: "2px", overflow: "hidden" }}>
-                      <div style={{ width: `${item.pct}%`, height: "100%", background: item.color, borderRadius: "2px" }} />
+                      <div style={{ width: `${Math.min(100, itemPct)}%`, height: "100%", background: item.color, borderRadius: "2px" }} />
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -1196,14 +1265,14 @@ function BudgetManager() {
                       <td style={{ fontFamily: "'Orbitron', monospace", color: "var(--text-secondary)" }}>{t.car_model}</td>
                       <td style={{ fontSize: "0.74rem", color: "var(--text-dim)" }}>{t.engine}</td>
                       <td style={{ fontFamily: "'Orbitron', monospace", fontWeight: "800", color: "#ffffff" }}>{fmt$(t.spent)}</td>
-                      <td style={{ fontFamily: "'Orbitron', monospace", color: "var(--neon-green)", fontWeight: "800" }}>{fmt$(rem)}</td>
+                      <td style={{ fontFamily: "'Orbitron', monospace", color: rem < 0 ? "var(--neon-red)" : "var(--neon-green)", fontWeight: "800" }}>{fmt$(rem)}</td>
                       <td>
                         <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
                           <span style={{ fontFamily: "'Orbitron', monospace", fontSize: "0.72rem", color: pct > 90 ? "var(--neon-red)" : "var(--neon-yellow)", fontWeight: "800" }}>
                             {pct.toFixed(1)}%
                           </span>
                           <div style={{ width: "50px", height: "4px", background: "rgba(255,255,255,0.1)", borderRadius: "2px", overflow: "hidden" }}>
-                            <div style={{ width: `${pct}%`, height: "100%", background: pct > 90 ? "var(--neon-red)" : "var(--neon-green)" }} />
+                            <div style={{ width: `${Math.min(100, Math.max(0, pct))}%`, height: "100%", background: pct > 90 ? "var(--neon-red)" : "var(--neon-green)" }} />
                           </div>
                         </div>
                       </td>
@@ -1212,12 +1281,12 @@ function BudgetManager() {
                       <td style={{ color: "var(--neon-green)", fontFamily: "'Orbitron', monospace", fontWeight: "900" }}>+{pts} pts</td>
                       <td style={{ textAlign: "center" }}>
                         <button
+                          type="button"
                           onClick={() => {
                             setSelectedTeamIdx(idx);
                             setViewMode("DASHBOARD");
                           }}
                           style={{
-                            all: "unset",
                             cursor: "pointer",
                             background: "rgba(255,255,255,0.08)",
                             border: "1px solid rgba(255,255,255,0.15)",

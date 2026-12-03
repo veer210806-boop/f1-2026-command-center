@@ -31,24 +31,23 @@ export default function FinalRaceClassificationModal({
   // Identify Fastest Lap driver across the grid using shared scoreboardEngine helper
   const fastestLapDriverCode = findFastestLapDriverCode(drivers);
 
-  // Calculate points for each driver
+  // Calculate points for each driver (2026 F1 regs: 25-18-15-12-10-8-6-4-2-1, no Fastest Lap bonus)
   const classifiedDrivers = drivers.map((d, idx) => {
     const pos = idx + 1;
-    let basePts = pos <= 10 ? F1_POINTS_TABLE[pos - 1] : 0;
-    const hasFastestLap = d.code === fastestLapDriverCode && pos <= 10;
-    const totalPts = basePts + (hasFastestLap ? 1 : 0);
+    const basePts = pos <= 10 ? F1_POINTS_TABLE[pos - 1] : 0;
+    const hasFastestLap = d.code === fastestLapDriverCode;
     return {
       ...d,
       finishPos: pos,
       basePts,
       hasFastestLap,
-      totalPts,
+      totalPts: basePts,
     };
   });
 
-  const p1 = classifiedDrivers[0] || { code: "NOR", num: 1, name: "Lando Norris", team: "McLaren", gap: "WINNER" };
-  const p2 = classifiedDrivers[1] || { code: "LEC", num: 16, name: "Charles Leclerc", team: "Ferrari", gap: "+1.842s" };
-  const p3 = classifiedDrivers[2] || { code: "RUS", num: 63, name: "George Russell", team: "Mercedes", gap: "+3.910s" };
+  const p1 = classifiedDrivers[0] || { code: "NOR", num: 1, name: "Lando Norris", team: "McLaren", gap: "WINNER", totalPts: 25, pits: 1 };
+  const p2 = classifiedDrivers[1] || { code: "LEC", num: 16, name: "Charles Leclerc", team: "Ferrari", gap: "+1.842s", totalPts: 18, pits: 1 };
+  const p3 = classifiedDrivers[2] || { code: "RUS", num: 63, name: "George Russell", team: "Mercedes", gap: "+3.910s", totalPts: 15, pits: 1 };
 
   // Calculate Player Team Debrief
   const pLower = (typeof playerTeam === "string" ? playerTeam : "Ferrari").toLowerCase();
@@ -59,13 +58,15 @@ export default function FinalRaceClassificationModal({
       teamLower.includes(pLower) ||
       pLower.includes(teamLower) ||
       (pLower.includes("red") && teamLower.includes("red")) ||
+      (pLower.includes("racing bulls") && (teamLower === "rb" || teamLower.includes("racing bulls"))) ||
+      (pLower === "rb" && teamLower.includes("racing bulls")) ||
       (pLower.includes("audi") && teamLower.includes("sauber")) ||
       (pLower.includes("sauber") && teamLower.includes("audi"))
     );
   });
 
   const playerTeamPts = playerTeamDrivers.reduce((acc, d) => acc + (d.totalPts || 0), 0);
-  const playerTeamObj = CONSTRUCTORS_2026.find((c) => c.id.toLowerCase() === pLower) || CONSTRUCTORS_2026[0];
+  const playerTeamObj = CONSTRUCTORS_2026.find((c) => c.id.toLowerCase() === pLower || (pLower === "rb" && c.id === "Racing Bulls")) || CONSTRUCTORS_2026[0];
 
   // Identify Official Driver of the Day (Max net position gain or race winner)
   let bestMover = classifiedDrivers[0];
@@ -81,9 +82,9 @@ export default function FinalRaceClassificationModal({
   if (maxPosGain <= 0) {
     bestMover = classifiedDrivers[0];
   }
-  const dotdDriver = bestMover || classifiedDrivers[0];
+  const dotdDriver = bestMover || classifiedDrivers[0] || p1;
   const dotdGain = maxPosGain > 0 ? maxPosGain : 0;
-  const dotdPct = +(36.4 + ((dotdDriver.num * 7) % 18)).toFixed(1);
+  const dotdPct = +(36.4 + (((dotdDriver?.num || 1) * 7) % 18)).toFixed(1);
 
   // Strategist Performance Index Rating (Score 0-100)
   let strategyScore = 48; // baseline race execution
@@ -259,10 +260,10 @@ export default function FinalRaceClassificationModal({
               {p2.team}
             </div>
             <div style={{ fontSize: "0.70rem", color: "var(--text-secondary)", fontFamily: "'Orbitron', monospace" }}>
-              GAP: <strong style={{ color: "#ffffff" }}>{p2.gap}</strong> · {p2.pits || 1}P
+              GAP: <strong style={{ color: "#ffffff" }}>{p2.gap}</strong> · {p2.pits ?? 0}P
             </div>
             <div style={{ background: "rgba(192, 192, 192, 0.2)", border: "1px solid #c0c0c0", color: "#ffffff", padding: "4px 12px", borderRadius: "6px", fontFamily: "'Orbitron', monospace", fontSize: "0.76rem", fontWeight: "900" }}>
-              +18 PTS
+              +{p2.totalPts ?? 18} PTS
             </div>
           </div>
 
@@ -300,10 +301,10 @@ export default function FinalRaceClassificationModal({
               {p1.team}
             </div>
             <div style={{ fontSize: "0.72rem", color: "var(--neon-green)", fontFamily: "'Orbitron', monospace", fontWeight: "700" }}>
-              🏁 VICTORY · {p1.pits || 1} STOP STRATEGY
+              🏁 VICTORY · {p1.pits ?? 0} STOP STRATEGY
             </div>
             <div style={{ background: "linear-gradient(90deg, rgba(255,215,0,0.3) 0%, rgba(255,170,0,0.4) 100%)", border: "1.5px solid #ffd700", color: "#ffffff", padding: "5px 16px", borderRadius: "8px", fontFamily: "'Orbitron', monospace", fontSize: "0.86rem", fontWeight: "900", boxShadow: "0 0 12px rgba(255,215,0,0.4)" }}>
-              +{p1.totalPts || 25} PTS {p1.hasFastestLap ? "(+1 FL)" : ""}
+              +{p1.totalPts ?? 25} PTS
             </div>
           </div>
 
@@ -340,10 +341,10 @@ export default function FinalRaceClassificationModal({
               {p3.team}
             </div>
             <div style={{ fontSize: "0.70rem", color: "var(--text-secondary)", fontFamily: "'Orbitron', monospace" }}>
-              GAP: <strong style={{ color: "#ffffff" }}>{p3.gap}</strong> · {p3.pits || 1}P
+              GAP: <strong style={{ color: "#ffffff" }}>{p3.gap}</strong> · {p3.pits ?? 0}P
             </div>
             <div style={{ background: "rgba(205, 127, 50, 0.2)", border: "1px solid #cd7f32", color: "#ffffff", padding: "4px 12px", borderRadius: "6px", fontFamily: "'Orbitron', monospace", fontSize: "0.76rem", fontWeight: "900" }}>
-              +15 PTS
+              +{p3.totalPts ?? 15} PTS
             </div>
           </div>
         </div>
@@ -551,11 +552,18 @@ export default function FinalRaceClassificationModal({
                       </td>
                       <td style={{ padding: "6px 10px", color: "var(--text-secondary)", fontSize: "0.68rem" }}>{d.team}</td>
                       <td style={{ padding: "6px 10px" }}>
-                        <span style={{ padding: "1px 5px", borderRadius: "3px", fontSize: "0.62rem", fontWeight: "900", background: d.tire === "S" ? "#FF1801" : d.tire === "M" ? "#FFD700" : "#FFFFFF", color: d.tire === "H" ? "#000" : "#fff" }}>
-                          {d.tire || "H"}
-                        </span>
+                        {(() => {
+                          const tireCode = d.tire || "H";
+                          const tireBg = tireCode === "S" ? "#FF1801" : tireCode === "M" ? "#FFD700" : tireCode === "I" ? "#39B54A" : tireCode === "W" ? "#00A0DE" : "#FFFFFF";
+                          const tireTextColor = tireCode === "H" || tireCode === "M" ? "#0a0d14" : "#ffffff";
+                          return (
+                            <span style={{ padding: "1px 5px", borderRadius: "3px", fontSize: "0.62rem", fontWeight: "900", background: tireBg, color: tireTextColor }}>
+                              {tireCode}
+                            </span>
+                          );
+                        })()}
                       </td>
-                      <td style={{ padding: "6px 10px" }}>{d.pits || 1}P</td>
+                      <td style={{ padding: "6px 10px" }}>{d.pits ?? 0}P</td>
                       <td style={{ padding: "6px 10px", color: d.finishPos === 1 ? "var(--neon-green)" : "var(--text-secondary)" }}>
                         {d.finishPos === 1 ? "WINNER" : d.gap}
                       </td>

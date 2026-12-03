@@ -13,8 +13,43 @@ import CalendarRaceModal, { CalendarPirelliBadge } from "./CalendarRaceModal";
 export { CalendarPirelliBadge };
 
 const NIGHT_CIRCUITS = ["bahrain", "saudi_arabia", "singapore", "las_vegas", "qatar", "abu_dhabi"];
-const STREET_CIRCUITS = ["australia", "saudi_arabia", "miami", "monaco", "canada", "azerbaijan", "singapore", "las_vegas"];
-const HIGH_SPEED_CIRCUITS = ["italy", "belgium", "great_britain", "japan", "austria"];
+const STREET_CIRCUITS = ["australia", "saudi_arabia", "miami", "monaco", "canada", "madrid", "azerbaijan", "singapore", "las_vegas"];
+const HIGH_SPEED_CIRCUITS = ["monza", "belgium", "silverstone", "japan", "austria"];
+
+const COUNTRY_IOC_MAP = {
+  AUSTRALIA: "AUS",
+  CHINA: "CHN",
+  JAPAN: "JPN",
+  BAHRAIN: "BHR",
+  "SAUDI ARABIA": "KSA",
+  "UNITED STATES": "USA",
+  USA: "USA",
+  CANADA: "CAN",
+  MONACO: "MCO",
+  SPAIN: "ESP",
+  AUSTRIA: "AUT",
+  "GREAT BRITAIN": "GBR",
+  "UNITED KINGDOM": "GBR",
+  UK: "GBR",
+  BELGIUM: "BEL",
+  HUNGARY: "HUN",
+  NETHERLANDS: "NLD",
+  ITALY: "ITA",
+  AZERBAIJAN: "AZE",
+  SINGAPORE: "SGP",
+  MEXICO: "MEX",
+  BRAZIL: "BRA",
+  QATAR: "QAT",
+  "UNITED ARAB EMIRATES": "UAE",
+  ABU_DHABI: "UAE",
+  "ABU DHABI": "UAE",
+};
+
+function getCountryIocCode(country = "") {
+  const upper = String(country || "").trim().toUpperCase();
+  if (COUNTRY_IOC_MAP[upper]) return COUNTRY_IOC_MAP[upper];
+  return upper.slice(0, 3) || "FIA";
+}
 
 function CalendarView({ selectedCircuit, onSelectCircuit, onLaunchPitWall }) {
   const initialRound = selectedCircuit?.round || 1;
@@ -89,8 +124,10 @@ function CalendarView({ selectedCircuit, onSelectCircuit, onLaunchPitWall }) {
           alignItems: "center",
           gap: "10px",
           background: "linear-gradient(180deg, rgba(16, 20, 32, 0.98) 0%, rgba(9, 12, 19, 0.98) 100%)",
-          border: "1px solid rgba(255, 255, 255, 0.12)",
           borderTop: "2px solid var(--neon-red)",
+          borderRight: "1px solid rgba(255, 255, 255, 0.12)",
+          borderBottom: "1px solid rgba(255, 255, 255, 0.12)",
+          borderLeft: "1px solid rgba(255, 255, 255, 0.12)",
           borderRadius: "8px",
           padding: "6px 14px",
           boxShadow: "0 4px 20px rgba(0, 0, 0, 0.65)",
@@ -101,7 +138,9 @@ function CalendarView({ selectedCircuit, onSelectCircuit, onLaunchPitWall }) {
       >
         {/* Left: Return, Title & Next GP Beacon */}
         <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-          <div
+          <button
+            type="button"
+            aria-label="Return to Pit Wall"
             onClick={() => {
               if (onLaunchPitWall) onLaunchPitWall(inspectedRace);
             }}
@@ -125,7 +164,7 @@ function CalendarView({ selectedCircuit, onSelectCircuit, onLaunchPitWall }) {
             onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.06)"; e.currentTarget.style.color = "var(--text-secondary)"; }}
           >
             ←
-          </div>
+          </button>
 
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
             <span style={{ fontFamily: "'Orbitron', monospace", fontSize: "0.86rem", fontWeight: "900", color: "#ffffff", letterSpacing: "0.08em" }}>
@@ -136,7 +175,7 @@ function CalendarView({ selectedCircuit, onSelectCircuit, onLaunchPitWall }) {
             </span>
           </div>
 
-          {/* Next Grand Prix Live Beacon Capsule */}
+          {/* Active Grand Prix Live Beacon Capsule */}
           <div
             style={{
               display: "flex",
@@ -152,8 +191,10 @@ function CalendarView({ selectedCircuit, onSelectCircuit, onLaunchPitWall }) {
             }}
           >
             <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "var(--neon-red)", animation: "pulseBeacon 1.5s infinite" }} />
-            <span style={{ color: "var(--neon-red)" }}>NEXT:</span>
-            <span style={{ color: "#ffffff" }}>R01 AUSTRALIA (MAR 06-08)</span>
+            <span style={{ color: "var(--neon-red)" }}>ACTIVE:</span>
+            <span style={{ color: "#ffffff" }}>
+              R{String(selectedCircuit?.round || 1).padStart(2, "0")} {String(selectedCircuit?.country || "AUSTRALIA").toUpperCase()} ({selectedCircuit?.month || "MAR"} {selectedCircuit?.day_range || "06-08"})
+            </span>
           </div>
         </div>
 
@@ -161,9 +202,9 @@ function CalendarView({ selectedCircuit, onSelectCircuit, onLaunchPitWall }) {
         <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.62rem", fontFamily: "'Orbitron', monospace", color: "var(--text-dim)" }}>
           <span>⚡ 6 SPRINTS</span>
           <span>·</span>
-          <span>🛣️ 8 STREETS</span>
+          <span>🛣️ {STREET_CIRCUITS.length} STREETS</span>
           <span>·</span>
-          <span>📏 7,344 KM</span>
+          <span>📏 24 CIRCUITS</span>
         </div>
 
         {/* Right: View Switcher & Active Circuit Pill */}
@@ -294,7 +335,7 @@ function CalendarView({ selectedCircuit, onSelectCircuit, onLaunchPitWall }) {
             { id: "all", label: "ALL (24)" },
             { id: "sprint", label: "⚡ SPRINT (6)" },
             { id: "night", label: "🌃 NIGHT (6)" },
-            { id: "street", label: "🛣️ STREET (8)" },
+            { id: "street", label: `🛣️ STREET (${STREET_CIRCUITS.length})` },
             { id: "highspeed", label: "🏎️ FAST (5)" },
             { id: "first_half", label: "R01-12" },
             { id: "second_half", label: "R13-24" },
@@ -361,7 +402,7 @@ function CalendarView({ selectedCircuit, onSelectCircuit, onLaunchPitWall }) {
         <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(350px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 310px), 1fr))",
               gap: "16px",
             }}
           >
@@ -376,7 +417,16 @@ function CalendarView({ selectedCircuit, onSelectCircuit, onLaunchPitWall }) {
                 <div
                   key={race.round}
                   className="gpu-circuit-card"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Open Round ${race.round} ${race.grand_prix_name} weekend dossier`}
                   onClick={() => setActiveModalRace(race)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setActiveModalRace(race);
+                    }
+                  }}
                   style={{
                     minHeight: "355px",
                     borderRadius: "12px",
@@ -642,7 +692,7 @@ function CalendarView({ selectedCircuit, onSelectCircuit, onLaunchPitWall }) {
                               letterSpacing: "0.06em",
                             }}
                           >
-                            {race.country === "UNITED STATES" ? "USA" : race.country.slice(0, 3).toUpperCase()}
+                            {getCountryIocCode(race.country)}
                           </span>
                         </span>
                       </div>
@@ -851,7 +901,7 @@ function CalendarView({ selectedCircuit, onSelectCircuit, onLaunchPitWall }) {
           MODE 2: SPLIT DOSSIER & TRACK WIREFRAME VIEW
           ══════════════════════════════════════════════════════════════ */}
       {viewMode === "dossier" && (
-        <div style={{ display: "grid", gridTemplateColumns: "480px 1fr", gap: "24px", alignItems: "start" }}>
+        <div className="calendar-dossier-grid" style={{ display: "grid", gridTemplateColumns: "480px 1fr", gap: "24px", alignItems: "start" }}>
           {/* Left: Schedule List */}
           <div
             style={{
@@ -912,7 +962,16 @@ function CalendarView({ selectedCircuit, onSelectCircuit, onLaunchPitWall }) {
                     )}
 
                     <div
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`Inspect Round ${race.round} ${race.grand_prix_name}`}
                       onClick={() => setInspectedRoundNum(race.round)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setInspectedRoundNum(race.round);
+                        }
+                      }}
                       style={{
                         display: "flex",
                         alignItems: "center",
@@ -946,7 +1005,7 @@ function CalendarView({ selectedCircuit, onSelectCircuit, onLaunchPitWall }) {
                           flexShrink: 0,
                         }}
                       >
-                        {race.country === "UNITED STATES" ? "USA" : race.country.slice(0, 3).toUpperCase()}
+                        {getCountryIocCode(race.country)}
                       </span>
                       <div style={{ display: "flex", flexDirection: "column", minWidth: "60px" }}>
                         <span style={{ fontSize: "0.65rem", fontFamily: "'Orbitron', monospace", color: "var(--text-secondary)" }}>
@@ -1085,7 +1144,7 @@ function CalendarView({ selectedCircuit, onSelectCircuit, onLaunchPitWall }) {
                     boxShadow: "0 0 12px rgba(255, 215, 0, 0.2)",
                   }}
                 >
-                  {inspectedRace.country === "UNITED STATES" ? "USA" : inspectedRace.country.slice(0, 3).toUpperCase()}
+                  {getCountryIocCode(inspectedRace.country)}
                 </span>
                 <h1
                   style={{
@@ -1117,6 +1176,7 @@ function CalendarView({ selectedCircuit, onSelectCircuit, onLaunchPitWall }) {
 
             {/* Metrics Bar */}
             <div
+              className="calendar-schedule-grid"
               style={{
                 display: "grid",
                 gridTemplateColumns: "repeat(5, 1fr)",

@@ -15,7 +15,7 @@ export const CONSTRUCTORS_2026 = [
     powerUnit: "Ferrari 067/1 Works Turbo Hybrid",
     chassis: "SF-26",
     drivers: [
-      { code: "LEC", num: 16, name: "Charles Leclerc", flag: "🇲🇨", ioc: "MON", role: "Lead Driver" },
+      { code: "LEC", num: 16, name: "Charles Leclerc", flag: "🇲🇨", ioc: "MCO", role: "Lead Driver" },
       { code: "HAM", num: 44, name: "Lewis Hamilton", flag: "🇬🇧", ioc: "GBR", role: "7x World Champion" },
     ],
     pitSpeed: "2.18s",
@@ -31,7 +31,7 @@ export const CONSTRUCTORS_2026 = [
     secondaryColor: "#000000",
     principal: "Andrea Stella",
     powerUnit: "Mercedes Works Spec Turbo Hybrid",
-    chassis: "MCL39",
+    chassis: "MCL40",
     drivers: [
       { code: "NOR", num: 1, name: "Lando Norris", flag: "🇬🇧", ioc: "GBR", role: "World Champion" },
       { code: "PIA", num: 81, name: "Oscar Piastri", flag: "🇦🇺", ioc: "AUS", role: "GP Winner" },
@@ -47,7 +47,7 @@ export const CONSTRUCTORS_2026 = [
     short: "RBR",
     color: "#3671E8",
     secondaryColor: "#FFD700",
-    principal: "Christian Horner",
+    principal: "Laurent Mekies",
     powerUnit: "Red Bull Ford Powertrains V6",
     chassis: "RB22",
     drivers: [
@@ -83,7 +83,7 @@ export const CONSTRUCTORS_2026 = [
     short: "AMR",
     color: "#229971",
     secondaryColor: "#CEDC00",
-    principal: "Mike Krack",
+    principal: "Adrian Newey",
     powerUnit: "Honda Works 2026 Turbo Hybrid",
     chassis: "AMR26",
     drivers: [
@@ -119,7 +119,7 @@ export const CONSTRUCTORS_2026 = [
     short: "RBF",
     color: "#6692FF",
     secondaryColor: "#FFFFFF",
-    principal: "Laurent Mekies",
+    principal: "Alan Permane",
     powerUnit: "Red Bull Ford Powertrains",
     chassis: "VCARB 03",
     drivers: [
@@ -137,7 +137,7 @@ export const CONSTRUCTORS_2026 = [
     short: "ALP",
     color: "#0090FF",
     secondaryColor: "#FF87BC",
-    principal: "Flavio Briatore / Oliver Oakes",
+    principal: "Flavio Briatore / Steve Nielsen",
     powerUnit: "Mercedes Customer Turbo Spec",
     chassis: "A526",
     drivers: [
@@ -191,7 +191,7 @@ export const CONSTRUCTORS_2026 = [
     short: "CAD",
     color: "#FFC72C",
     secondaryColor: "#1C1C1C",
-    principal: "Mario Andretti / Steve O'Rourke",
+    principal: "Marcin Budkowski",
     powerUnit: "Ferrari 2026 / Cadillac Hybrid",
     chassis: "CAD-01",
     drivers: [
@@ -232,8 +232,8 @@ export function isDriverBelongingToTeam(driver, playerTeam) {
     sauber: { codes: ["HUL", "BOR"], nums: [27, 5] },
     alpine: { codes: ["GAS", "COL"], nums: [10, 43] },
     haas: { codes: ["OCO", "BEA"], nums: [31, 87] },
-    "racing bulls": { codes: ["TSU", "LAW"], nums: [22, 30] },
-    rb: { codes: ["TSU", "LAW"], nums: [22, 30] },
+    "racing bulls": { codes: ["LAW", "LIN"], nums: [30, 41] },
+    rb: { codes: ["LAW", "LIN"], nums: [30, 41] },
   };
 
   for (const [teamKey, meta] of Object.entries(TEAM_DRIVER_MAP)) {

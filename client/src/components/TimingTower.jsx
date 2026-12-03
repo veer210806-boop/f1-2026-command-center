@@ -25,6 +25,8 @@ import {
   simulateLapTick,
   computeCatchAndProbability,
   computePitCrewExecution,
+  getConstructorPitSpeed,
+  executePitStopOnGrid,
   resetGridEntries,
 } from "../utils/raceSimEngine";
 import { fetchOpenF1RaceReplay } from "../utils/openF1Service";
@@ -291,6 +293,8 @@ function TimingTower({
   onMapActiveChange,
   onAdvanceLap,
   onSetLap,
+  onFlagChange,
+  onExecutePitStop: externalExecutePitStop,
   playerTeam = "Ferrari",
   drivers: externalDrivers,
   onDriversUpdate,
@@ -350,10 +354,15 @@ function TimingTower({
   }, [drivers, effectiveLap]);
 
   // Synchronize internal drivers cleanly with externalDrivers (post-commit avoids render-time setState errors)
+  const driversRef = useRef(drivers);
   const lastExternalSyncRef = useRef(null);
+  useEffect(() => {
+    driversRef.current = drivers;
+  }, [drivers]);
   useEffect(() => {
     if (externalDrivers && externalDrivers.length > 0 && externalDrivers !== lastExternalSyncRef.current) {
       lastExternalSyncRef.current = externalDrivers;
+      driversRef.current = externalDrivers;
       setDrivers(externalDrivers);
     }
   }, [externalDrivers]);
@@ -388,12 +397,43 @@ function TimingTower({
     return parts.slice(1).join(" ");
   }
 
+  const sharedAudioCtxRef = useRef(null);
+  const chimeTimerRef = useRef(null);
+  const overtakeClearTimerRef = useRef(null);
+  const pitClearTimerRef = useRef(null);
+  const replayRequestIdRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      if (chimeTimerRef.current) clearTimeout(chimeTimerRef.current);
+      if (overtakeClearTimerRef.current) clearTimeout(overtakeClearTimerRef.current);
+      if (pitClearTimerRef.current) clearTimeout(pitClearTimerRef.current);
+      try {
+        sharedAudioCtxRef.current?.close();
+      } catch {
+        // ignore close error
+      }
+    };
+  }, []);
+
+  function readSavedTeamSafe() {
+    try {
+      return typeof localStorage !== "undefined" ? localStorage.getItem("gp_strategy_team") : null;
+    } catch {
+      return null;
+    }
+  }
+
   function playF1OvertakeChime(muted = false) {
     if (muted) return;
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
-      const ctx = new AudioCtx();
+      if (!sharedAudioCtxRef.current || sharedAudioCtxRef.current.state === "closed") {
+        sharedAudioCtxRef.current = new AudioCtx();
+      }
+      const ctx = sharedAudioCtxRef.current;
+      if (ctx.state === "suspended") ctx.resume().catch(() => {});
       const osc1 = ctx.createOscillator();
       const gain1 = ctx.createGain();
       osc1.type = "sine";
@@ -406,7 +446,8 @@ function TimingTower({
       osc1.start();
       osc1.stop(ctx.currentTime + 0.12);
 
-      setTimeout(() => {
+      if (chimeTimerRef.current) clearTimeout(chimeTimerRef.current);
+      chimeTimerRef.current = setTimeout(() => {
         try {
           const osc2 = ctx.createOscillator();
           const gain2 = ctx.createGain();
@@ -480,28 +521,31 @@ function TimingTower({
 
   // Toggle between 2026 Physics Simulation and Real FIA 2024 Historical OpenF1 Replay
   const handleSelectTelemetrySource = async (mode) => {
+    const reqId = ++replayRequestIdRef.current;
+    const requestedCid = activeCircuitId;
     if (mode === "sim") {
       setReplayState({
-        circuitId: activeCircuitId,
+        circuitId: requestedCid,
         source: "sim",
         dataset: null,
         isLoading: false,
         status: "2026 Physics Engine active",
       });
-      setDrivers(buildTimingTowerGridForCircuit(activeCircuitId, 1));
+      setDrivers(buildTimingTowerGridForCircuit(requestedCid, 1));
       return;
     }
     setReplayState({
-      circuitId: activeCircuitId,
+      circuitId: requestedCid,
       source: "openf1",
       dataset: null,
       isLoading: true,
       status: `Fetching real 2024 FIA telemetry for ${gpName}...`,
     });
     try {
-      const dataset = await fetchOpenF1RaceReplay(activeCircuitId, 2024);
+      const dataset = await fetchOpenF1RaceReplay(requestedCid, 2024);
+      if (replayRequestIdRef.current !== reqId) return;
       setReplayState({
-        circuitId: activeCircuitId,
+        circuitId: requestedCid,
         source: "openf1",
         dataset,
         isLoading: false,
@@ -513,8 +557,9 @@ function TimingTower({
       }
       setOvertakeEvent(`📡 REAL FIA DATA LOADED: Replaying authentic 2024 ${dataset.sessionName} via OpenF1 API!`);
     } catch (err) {
+      if (replayRequestIdRef.current !== reqId) return;
       setReplayState({
-        circuitId: activeCircuitId,
+        circuitId: requestedCid,
         source: "sim",
         dataset: null,
         isLoading: false,
@@ -542,8 +587,11 @@ function TimingTower({
   const setSessionFlag = useCallback(
     (nextFlag) => {
       setFlagOverride({ base: controlledFlag, value: nextFlag });
+      if (onFlagChange && nextFlag !== controlledFlag) {
+        onFlagChange(nextFlag);
+      }
     },
-    [controlledFlag]
+    [controlledFlag, onFlagChange]
   );
   const [isRadioModalOpen, setIsRadioModalOpen] = useState(false);
   const [isFiaModalOpen, setIsFiaModalOpen] = useState(false);
@@ -553,43 +601,43 @@ function TimingTower({
   // Player Team Drivers for In-Race Tactical Dilemmas & Directives
   const playerTeamDrivers = useMemo(() => {
     if (!drivers || drivers.length === 0) return [];
-    const safePlayerTeam = playerTeam || localStorage.getItem("gp_strategy_team") || "Ferrari";
+    const safePlayerTeam = playerTeam || readSavedTeamSafe() || "Ferrari";
     return drivers.filter((d) => isDriverBelongingToTeam(d, safePlayerTeam));
   }, [drivers, playerTeam]);
 
   // Realistic Interactive Overtake Duel Simulator (declared before external trigger effect)
   const handleTriggerDuelOvertake = useCallback(() => {
-    const targetIdx = selectedDriverIdx > 0 ? selectedDriverIdx - 1 : 0;
+    const prevDrivers = driversRef.current || [];
+    if (prevDrivers.length < 2) return;
+    const targetIdx = selectedDriverIdx > 0 ? Math.min(selectedDriverIdx - 1, prevDrivers.length - 2) : 0;
     const attackerIdx = targetIdx + 1;
-    const currentList = drivers || [];
-    if (currentList.length < 2) return;
 
-    const carAhead = currentList[targetIdx];
-    const carBehind = currentList[attackerIdx];
+    const carAhead = prevDrivers[targetIdx];
+    const carBehind = prevDrivers[attackerIdx];
     if (!carAhead || !carBehind) return;
 
-    setDrivers((prevDrivers) => {
-      if (prevDrivers.length < 2) return prevDrivers;
-      const updated = [...prevDrivers];
-      updated[targetIdx] = { ...prevDrivers[attackerIdx], pos: targetIdx + 1, posDelta: "+1", arrow: "up", overtaken: true };
-      updated[attackerIdx] = { ...prevDrivers[targetIdx], pos: attackerIdx + 1, posDelta: "-1", arrow: "down" };
+    const updated = [...prevDrivers];
+    updated[targetIdx] = { ...carBehind, pos: targetIdx + 1, posDelta: "+1", arrow: "up", overtaken: true };
+    updated[attackerIdx] = { ...carAhead, pos: attackerIdx + 1, posDelta: "-1", arrow: "down" };
 
-      let accum = 0;
-      return updated.map((d, i) => {
-        const isLead = i === 0;
-        const step = +(0.55 + (i % 3) * 0.22).toFixed(3);
-        if (!isLead) accum += step;
-        return {
-          ...d,
-          pos: i + 1,
-          gap: isLead ? "LEADER" : (effectiveLap <= 1 ? "—" : `+${accum.toFixed(3)}s`),
-          interval: isLead ? "—" : (effectiveLap <= 1 ? "—" : `+${step.toFixed(3)}s`),
-        };
-      });
+    let accum = 0;
+    const finalList = updated.map((d, i) => {
+      const isLead = i === 0;
+      const step = +(0.55 + (i % 3) * 0.22).toFixed(3);
+      if (!isLead) accum = +(accum + step).toFixed(3);
+      return {
+        ...d,
+        pos: i + 1,
+        gapSec: isLead ? 0 : accum,
+        gap: isLead ? "LEADER" : (effectiveLap <= 1 ? "—" : `+${accum.toFixed(3)}s`),
+        interval: isLead ? "—" : (effectiveLap <= 1 ? "—" : `+${step.toFixed(3)}s`),
+      };
     });
 
+    driversRef.current = finalList;
+    setDrivers(finalList);
     setSelectedDriverIdx(targetIdx);
-    const boostReason = momBoostActive ? "with 350kW MOM Overdrive" : "down the Main Straight DRS";
+    const boostReason = momBoostActive ? "with 350kW MOM Overdrive" : "down the Main Straight Active Aero";
     setActiveOvertake({
       winnerCode: carBehind.code,
       winnerNum: carBehind.num,
@@ -606,129 +654,104 @@ function TimingTower({
     playF1OvertakeChime(isSoundMuted);
     setOvertakeEvent(`OVERTAKE CONFIRMED: P${targetIdx + 1} #${carBehind.num} ${carBehind.code} passes #${carAhead.num} ${carAhead.code} ${boostReason}!`);
 
-    setTimeout(() => {
+    if (overtakeClearTimerRef.current) clearTimeout(overtakeClearTimerRef.current);
+    overtakeClearTimerRef.current = setTimeout(() => {
       setActiveOvertake((curr) => (curr && Date.now() - curr.timestamp >= 3800 ? null : curr));
     }, 4000);
-  }, [selectedDriverIdx, drivers, effectiveLap, momBoostActive, isSoundMuted, setOvertakeEvent]);
+  }, [selectedDriverIdx, effectiveLap, momBoostActive, isSoundMuted, setOvertakeEvent]);
 
   // Session Restart Handler (invoked imperatively from Cockpit Restart/Switch Menu)
   const handleResetTowerSession = useCallback(
     (nextCircuitId, nextGpName) => {
       const targetCid = nextCircuitId || activeCircuitId;
       const targetGp = nextGpName || gpName;
+      if (pitClearTimerRef.current) {
+        clearTimeout(pitClearTimerRef.current);
+        pitClearTimerRef.current = null;
+      }
+      if (overtakeClearTimerRef.current) {
+        clearTimeout(overtakeClearTimerRef.current);
+        overtakeClearTimerRef.current = null;
+      }
+      const fresh = resetGridEntries(buildTimingTowerGridForCircuit(targetCid, 1), { includeSectorReset: true });
+      driversRef.current = fresh;
       setCurrentLap(1);
-      setDrivers(resetGridEntries(buildTimingTowerGridForCircuit(targetCid, 1), { includeSectorReset: true }));
+      setDrivers(fresh);
       setSelectedDriverIdx(0);
-      setSessionFlag("GREEN");
+      setDismissedScLap(null);
+      setDismissedCliffDriverCode(null);
+      setActiveOvertake(null);
+      setFlagOverride({ base: controlledFlag, value: "GREEN" });
+      onFlagChange?.("GREEN");
       setOvertakeEvent(`🏁 RACE RESET TO LAP 1: Starting grid reset for ${targetGp}. Fresh tires fitted!`);
       setRadioMsg("Green flag, race start! Warmup tires cleanly into Turn 1.");
     },
-    [activeCircuitId, gpName, setOvertakeEvent, setSessionFlag]
+    [activeCircuitId, gpName, controlledFlag, onFlagChange, setOvertakeEvent]
   );
 
-  // ── Tactical Pit Stop Execution Triggered from PitWallStrategyDeck ──
+  // ── Tactical Pit Stop Execution Triggered from Pit Wall Dilemmas ──
   const handleExecutePitStop = ({ driverCode, targetCompound }) => {
-    const crew = computePitCrewExecution(drivers.find((d) => d.code === driverCode)?.num || 1, effectiveLap);
+    const prevDrivers = driversRef.current || [];
+    const targetDriver = prevDrivers.find((d) => d.code === driverCode);
+    if (!targetDriver) return;
+
+    if (typeof externalExecutePitStop === "function") {
+      externalExecutePitStop({ driverCode, targetCompound });
+      setRadioMsg(`[RADIO #${targetDriver.num}] Box confirm. ${targetCompound} tires fitted. Out-lap pushed to window.`);
+      return;
+    }
+
+    const avgTeamPitSec = getConstructorPitSpeed(targetDriver.team);
+    const crew = computePitCrewExecution(targetDriver.num || 1, effectiveLap, avgTeamPitSec);
     const stationarySec = crew.sec;
     const crewRating = crew.label;
-    const trackTransitLoss = sessionFlag === "SC" ? 11.2 : sessionFlag === "VSC" ? 13.0 : (selectedCircuit?.pit_loss_green ? selectedCircuit.pit_loss_green - 2.5 : 19.8);
+    const trackTransitLoss = sessionFlag === "SC" ? 11.2 : sessionFlag === "VSC" ? 13.0 : (selectedCircuit?.pit_loss_green ? selectedCircuit.pit_loss_green - 2.4 : 19.8);
     const actualPitLoss = +(trackTransitLoss + parseFloat(stationarySec)).toFixed(1);
     const pitStopDurationStr = `${stationarySec}s stationary (${actualPitLoss}s pit loss) · ${crewRating}`;
 
-    const parseGapSec = (gapStr) => {
-      if (!gapStr || gapStr === "LEADER") return 0;
-      const num = parseFloat(String(gapStr).replace("+", "").replace("s", ""));
-      return isNaN(num) ? 0 : num;
-    };
-
-    setDrivers((prevDrivers) => {
-      const targetDriver = prevDrivers.find((d) => d.code === driverCode);
-      if (!targetDriver) return prevDrivers;
-
-      const currentGapSec = targetDriver.gapSec !== undefined ? targetDriver.gapSec : parseGapSec(targetDriver.gap);
-      const newGapSec = +(currentGapSec + actualPitLoss).toFixed(3);
-
-      const updated = prevDrivers.map((d) => {
-        if (d.code === driverCode) {
-          return {
-            ...d,
-            gapSec: newGapSec,
-            pitState: "IN PIT",
-            tire: targetCompound,
-            tireAge: 0,
-            wear: 4,
-            pits: (d.pits || 0) + 1,
-            lastPitLap: currentLap,
-          };
-        }
-        return {
-          ...d,
-          gapSec: d.gapSec !== undefined ? d.gapSec : parseGapSec(d.gap),
-        };
-      });
-
-      // Clear "IN PIT" state after 4 seconds to transition back to RACING without altering positions or gaps
-      setTimeout(() => {
-        setDrivers((latest) =>
-          latest.map((d) => (d.code === driverCode ? { ...d, pitState: "RACING" } : d))
-        );
-      }, 4000);
-
-      // Sort grid strictly by gapSec so the car drops to the exact re-entry position!
-      updated.sort((a, b) => a.gapSec - b.gapSec);
-
-      const leaderGapSec = updated[0].gapSec;
-
-      const finalGrid = updated.map((d, i) => {
-        const isLead = i === 0;
-        const relativeGap = +(d.gapSec - leaderGapSec).toFixed(3);
-        const prevPos = prevDrivers.findIndex((p) => p.code === d.code) + 1;
-        const newPos = i + 1;
-        const posDiff = prevPos - newPos; // positive = gained, negative = lost
-
-        const prevAhead = i > 0 ? updated[i - 1] : null;
-        const intervalVal = isLead
-          ? "—"
-          : (effectiveLap <= 1 ? "—" : `+${(d.gapSec - (prevAhead?.gapSec || 0)).toFixed(3)}s`);
-
-        return {
-          ...d,
-          pos: newPos,
-          posDelta: posDiff > 0 ? `+${posDiff}` : posDiff < 0 ? `${posDiff}` : "0",
-          arrow: posDiff > 0 ? "up" : posDiff < 0 ? "down" : d.arrow || "neutral",
-          gap: isLead ? "LEADER" : (effectiveLap <= 1 ? "—" : `+${relativeGap.toFixed(3)}s`),
-          gapSec: d.gapSec,
-          interval: intervalVal,
-          overtaken: posDiff > 0,
-        };
-      });
-
-      const newTargetIdx = finalGrid.findIndex((d) => d.code === driverCode);
-      const newTargetPos = newTargetIdx + 1;
-      const carAhead = newTargetIdx > 0 ? finalGrid[newTargetIdx - 1] : null;
-
-      const aheadNotice = carAhead ? ` behind ${carAhead.code} (#${carAhead.num})` : " in clean air";
-      const compName = targetCompound === "S" ? "Soft" : targetCompound === "M" ? "Medium" : targetCompound === "I" ? "Intermediate" : targetCompound === "W" ? "Full Wet" : "Hard";
-      const eventMsg = `📦 LIVE PIT STOP: LAP ${currentLap}: #${targetDriver.num} ${targetDriver.code} (${targetDriver.team}) BOXES · FITS ${compName} [${pitStopDurationStr}] · REJOINS P${newTargetPos}${aheadNotice}!`;
-      setOvertakeEvent(eventMsg);
-      setActivePitEvent({
-        lap: currentLap,
-        num: targetDriver.num,
-        code: targetDriver.code,
-        name: targetDriver.name,
-        team: targetDriver.team,
-        tire: targetCompound,
-        compoundName: compName,
-        stopDuration: pitStopDurationStr,
-        reEntryPos: newTargetPos,
-        reason: "Tactical Box Command",
-      });
-      setRadioMsg(`[RADIO #${targetDriver.num}] Box confirm. ${targetCompound} tires fitted. You are P${newTargetPos}${aheadNotice}. Out-lap is cold!`);
-      playF1OvertakeChime(isSoundMuted);
-      queueMicrotask(() => onCompletePlanStop?.(driverCode, (targetDriver.pits || 0) + 1));
-
-      return finalGrid;
+    const pitRes = executePitStopOnGrid({
+      prevDrivers,
+      driverCode,
+      targetCompound,
+      initialWear: 4,
+      initialAge: 0,
+      pitLossSec: actualPitLoss,
+      pitTimer: `${stationarySec}s`,
+      lap: effectiveLap,
     });
+
+    driversRef.current = pitRes.finalGrid;
+    setDrivers(pitRes.finalGrid);
+
+    if (pitClearTimerRef.current) clearTimeout(pitClearTimerRef.current);
+    pitClearTimerRef.current = setTimeout(() => {
+      setDrivers((latest) => {
+        const cleared = latest.map((d) => (d.code === driverCode ? { ...d, pitState: "RACING" } : d));
+        driversRef.current = cleared;
+        return cleared;
+      });
+    }, 4000);
+
+    const newTargetPos = pitRes.reEntryPos;
+    const aheadNotice = pitRes.aheadNotice;
+    const compName = pitRes.compoundName;
+    const eventMsg = `📦 LIVE PIT STOP: LAP ${effectiveLap}: #${targetDriver.num} ${targetDriver.code} (${targetDriver.team}) BOXES · FITS ${compName} [${pitStopDurationStr}] · REJOINS P${newTargetPos}${aheadNotice}!`;
+    setOvertakeEvent(eventMsg);
+    setActivePitEvent({
+      lap: effectiveLap,
+      num: targetDriver.num,
+      code: targetDriver.code,
+      name: targetDriver.name,
+      team: targetDriver.team,
+      tire: targetCompound,
+      compoundName: compName,
+      stopDuration: pitStopDurationStr,
+      reEntryPos: newTargetPos,
+      reason: "Tactical Box Command",
+    });
+    setRadioMsg(`[RADIO #${targetDriver.num}] Box confirm. ${targetCompound} tires fitted. You are P${newTargetPos}${aheadNotice}. Out-lap is cold!`);
+    playF1OvertakeChime(isSoundMutedRef.current);
+    onCompletePlanStopRef.current?.(driverCode, (targetDriver.pits || 0) + 1);
   };
 
   const pitLossGreen = selectedCircuit?.pit_loss_green || 21.5;
@@ -746,7 +769,7 @@ function TimingTower({
   // Dynamic Lap Progression: replays real OpenF1 FIA data in Historical mode, or steps clean physics simulation
   const runLapSimulation = useCallback(
     (targetLap) => {
-      if (!targetLap) return;
+      if (!targetLap) return null;
       setCurrentLap(targetLap);
 
       // Historical OpenF1 replay mode
@@ -754,64 +777,68 @@ function TimingTower({
         const clampedLap = Math.min(Math.max(1, targetLap), openF1Dataset.maxLaps || maxLaps);
         const frame = openF1Dataset.framesByLap[clampedLap] || openF1Dataset.framesByLap[1];
         if (frame && frame.length > 0) {
+          driversRef.current = frame;
           setDrivers(frame);
-          return;
+          return frame;
         }
       }
 
-      setDrivers((prevDrivers) => {
-        if (!prevDrivers || prevDrivers.length < 2 || targetLap <= 1) {
-          return buildTimingTowerGridForCircuit(activeCircuitId, 1);
-        }
+      const prevDrivers = driversRef.current;
+      if (!prevDrivers || prevDrivers.length < 2 || targetLap <= 1) {
+        const fresh = buildTimingTowerGridForCircuit(activeCircuitId, 1);
+        driversRef.current = fresh;
+        setDrivers(fresh);
+        return fresh;
+      }
 
-        const circuitCfg = getGrandPrixConfig(activeCircuitId);
-        let poleSec = 78.5;
-        if (circuitCfg?.poleTime && circuitCfg.poleTime.includes(":")) {
-          const [pm, ps] = circuitCfg.poleTime.split(":");
-          const parsed = parseFloat(pm) * 60 + parseFloat(ps);
-          if (!isNaN(parsed) && parsed > 0) poleSec = parsed;
-        }
+      const circuitCfg = getGrandPrixConfig(activeCircuitId);
+      let poleSec = 78.5;
+      if (circuitCfg?.poleTime && circuitCfg.poleTime.includes(":")) {
+        const [pm, ps] = circuitCfg.poleTime.split(":");
+        const parsed = parseFloat(pm) * 60 + parseFloat(ps);
+        if (!isNaN(parsed) && parsed > 0) poleSec = parsed;
+      }
 
-        const tick = simulateLapTick({
-          prevDrivers,
-          lap: targetLap,
-          maxLaps,
-          poleSec,
-          pitLossGreen,
-          sessionFlag,
-          trackDampness,
-          playerTeam,
-          driverPlans: driverPlansRef.current,
-          plannedStrategies: plannedStrategiesRef.current,
-          isDriverInTeam: isDriverBelongingToTeam,
-        });
-
-        queueMicrotask(() => {
-          tick.completedPlanNotifications?.forEach((n) => {
-            onCompletePlanStopRef.current?.(n.code, n.stopNum);
-          });
-
-          if (tick.pittedInfo) {
-            const p = tick.pittedInfo;
-            setActivePitEvent(p);
-            setOvertakeEvent(
-              `📦 LIVE PIT STOP: LAP ${p.lap}: #${p.num} ${p.code} (${p.team}) BOXES · FITS ${p.compoundName} [${p.stopDuration}] · REJOINS P${p.reEntryPos}${p.aheadNotice}!`
-            );
-            playF1OvertakeChime(isSoundMutedRef.current);
-          } else if (tick.overtakeInfo) {
-            const ov = tick.overtakeInfo;
-            setActiveOvertake({ ...ov, timestamp: Date.now() });
-            playF1OvertakeChime(isSoundMutedRef.current);
-            setOvertakeEvent(`LIVE OVERTAKE: LAP ${ov.lap}: ${ov.winnerCode} passes ${ov.loserCode} for P${ov.toPos} (${ov.reason})`);
-          }
-
-          setTimeout(() => {
-            setActiveOvertake((curr) => (curr && Date.now() - curr.timestamp >= 3500 ? null : curr));
-          }, 4000);
-        });
-
-        return tick.drivers;
+      const tick = simulateLapTick({
+        prevDrivers,
+        lap: targetLap,
+        maxLaps,
+        poleSec,
+        pitLossGreen,
+        sessionFlag,
+        trackDampness,
+        playerTeam,
+        driverPlans: driverPlansRef.current,
+        plannedStrategies: plannedStrategiesRef.current,
+        isDriverInTeam: isDriverBelongingToTeam,
       });
+
+      driversRef.current = tick.drivers;
+      setDrivers(tick.drivers);
+
+      tick.completedPlanNotifications?.forEach((n) => {
+        onCompletePlanStopRef.current?.(n.code, n.stopNum);
+      });
+
+      if (tick.pittedInfo) {
+        const p = tick.pittedInfo;
+        setActivePitEvent(p);
+        setOvertakeEvent(
+          `📦 LIVE PIT STOP: LAP ${p.lap}: #${p.num} ${p.code} (${p.team}) BOXES · FITS ${p.compoundName} [${p.stopDuration}] · REJOINS P${p.reEntryPos}${p.aheadNotice}!`
+        );
+        playF1OvertakeChime(isSoundMutedRef.current);
+      } else if (tick.overtakeInfo) {
+        const ov = tick.overtakeInfo;
+        setActiveOvertake({ ...ov, timestamp: Date.now() });
+        playF1OvertakeChime(isSoundMutedRef.current);
+        setOvertakeEvent(`LIVE OVERTAKE: LAP ${ov.lap}: ${ov.winnerCode} passes ${ov.loserCode} for P${ov.toPos} (${ov.reason})`);
+        if (overtakeClearTimerRef.current) clearTimeout(overtakeClearTimerRef.current);
+        overtakeClearTimerRef.current = setTimeout(() => {
+          setActiveOvertake((curr) => (curr && Date.now() - curr.timestamp >= 3500 ? null : curr));
+        }, 4000);
+      }
+
+      return tick.drivers;
     },
     [activeCircuitId, pitLossGreen, maxLaps, playerTeam, sessionFlag, trackDampness, telemetrySource, openF1Dataset, setActivePitEvent, setOvertakeEvent]
   );
@@ -834,7 +861,16 @@ function TimingTower({
   // Timing Matrix Density Mode: "broadcast" (roomy, rich) vs "compact" (fits all 22 drivers without scroll)
   const [tableDensity, setTableDensity] = useState("broadcast");
   // Selected driver reference
-  const currentDriver = drivers[selectedDriverIdx] || drivers[0];
+  const currentDriver = drivers[selectedDriverIdx] || drivers[0] || {
+    num: 1,
+    code: "NOR",
+    name: "Lando Norris",
+    team: "McLaren",
+    tire: "M",
+    tireAge: 0,
+    wear: 4,
+    pits: 0,
+  };
 
   // MOM 350kW Boost Trigger
   const handleTriggerMom = () => {
@@ -948,8 +984,10 @@ function TimingTower({
           alignItems: "center",
           gap: "8px",
           background: "linear-gradient(180deg, rgba(16, 20, 32, 0.98) 0%, rgba(9, 12, 19, 0.98) 100%)",
-          border: "1px solid rgba(255, 255, 255, 0.12)",
           borderTop: "2px solid var(--neon-red)",
+          borderRight: "1px solid rgba(255, 255, 255, 0.12)",
+          borderBottom: "1px solid rgba(255, 255, 255, 0.12)",
+          borderLeft: "1px solid rgba(255, 255, 255, 0.12)",
           borderRadius: "8px",
           padding: "6px 12px",
           boxShadow: "0 6px 24px rgba(0,0,0,0.7), 0 0 16px rgba(232, 0, 45, 0.2)",
@@ -957,7 +995,7 @@ function TimingTower({
         }}
       >
         {/* ── ZONE 1: ILLUMINATED DUAL-VIEW COCKPIT SWITCHER ── */}
-        <div role="tablist" aria-label="Pit wall operational views" style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
+        <div role="tablist" aria-label="Pit wall operational views" style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", minWidth: 0, maxWidth: "100%" }}>
           <button
             type="button"
             role="tab"
@@ -967,7 +1005,9 @@ function TimingTower({
               background: activePitWallTab === "tower"
                 ? "linear-gradient(135deg, rgba(232, 0, 45, 0.35) 0%, rgba(255, 60, 90, 0.2) 100%)"
                 : "rgba(255, 255, 255, 0.04)",
-              border: activePitWallTab === "tower" ? "1px solid var(--neon-red)" : "1px solid rgba(255, 255, 255, 0.1)",
+              borderTop: activePitWallTab === "tower" ? "1px solid var(--neon-red)" : "1px solid rgba(255, 255, 255, 0.1)",
+              borderRight: activePitWallTab === "tower" ? "1px solid var(--neon-red)" : "1px solid rgba(255, 255, 255, 0.1)",
+              borderLeft: activePitWallTab === "tower" ? "1px solid var(--neon-red)" : "1px solid rgba(255, 255, 255, 0.1)",
               borderBottom: activePitWallTab === "tower" ? "2px solid #ffffff" : "2px solid transparent",
               color: activePitWallTab === "tower" ? "#ffffff" : "var(--text-secondary)",
               padding: "4px 12px",
@@ -996,7 +1036,9 @@ function TimingTower({
               background: activePitWallTab === "lapMatrix"
                 ? "linear-gradient(135deg, rgba(23, 106, 199, 0.4) 0%, rgba(0, 210, 190, 0.25) 100%)"
                 : "rgba(255, 255, 255, 0.04)",
-              border: activePitWallTab === "lapMatrix" ? "1px solid #176ac7" : "1px solid rgba(255, 255, 255, 0.1)",
+              borderTop: activePitWallTab === "lapMatrix" ? "1px solid #176ac7" : "1px solid rgba(255, 255, 255, 0.1)",
+              borderRight: activePitWallTab === "lapMatrix" ? "1px solid #176ac7" : "1px solid rgba(255, 255, 255, 0.1)",
+              borderLeft: activePitWallTab === "lapMatrix" ? "1px solid #176ac7" : "1px solid rgba(255, 255, 255, 0.1)",
               borderBottom: activePitWallTab === "lapMatrix" ? "2px solid #ffffff" : "2px solid transparent",
               color: activePitWallTab === "lapMatrix" ? "#ffffff" : "var(--text-secondary)",
               padding: "4px 12px",
@@ -1038,7 +1080,9 @@ function TimingTower({
               background: activePitWallTab === "map"
                 ? "linear-gradient(135deg, rgba(0, 210, 190, 0.35) 0%, rgba(0, 144, 255, 0.22) 100%)"
                 : "rgba(255, 255, 255, 0.04)",
-              border: activePitWallTab === "map" ? "1px solid var(--neon-cyan)" : "1px solid rgba(255, 255, 255, 0.1)",
+              borderTop: activePitWallTab === "map" ? "1px solid var(--neon-cyan)" : "1px solid rgba(255, 255, 255, 0.1)",
+              borderRight: activePitWallTab === "map" ? "1px solid var(--neon-cyan)" : "1px solid rgba(255, 255, 255, 0.1)",
+              borderLeft: activePitWallTab === "map" ? "1px solid var(--neon-cyan)" : "1px solid rgba(255, 255, 255, 0.1)",
               borderBottom: activePitWallTab === "map" ? "2px solid #ffffff" : "2px solid transparent",
               color: activePitWallTab === "map" ? "#ffffff" : "var(--text-secondary)",
               padding: "4px 12px",
@@ -1073,9 +1117,9 @@ function TimingTower({
         </div>
 
         {/* ── ZONE 2: RACE CONTROL STATUS & LAP PROGRESS ── */}
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", minWidth: 0, maxWidth: "100%" }}>
           {/* FIA Flag Buttons */}
-          <div role="group" aria-label="FIA track flag status" style={{ display: "flex", alignItems: "center", gap: "2px", background: "rgba(0,0,0,0.45)", padding: "2px", borderRadius: "5px", border: "1px solid rgba(255,255,255,0.08)" }}>
+          <div role="group" aria-label="FIA track flag status" style={{ display: "flex", alignItems: "center", gap: "2px", background: "rgba(0,0,0,0.45)", padding: "2px", borderRadius: "5px", border: "1px solid rgba(255,255,255,0.08)", flexWrap: "wrap", maxWidth: "100%" }}>
             <button
               type="button"
               aria-pressed={sessionFlag === "GREEN"}
@@ -1186,7 +1230,7 @@ function TimingTower({
         </div>
 
         {/* ── ZONE 3: BROADCAST TELEMETRY STRIP ── */}
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", minWidth: 0, maxWidth: "100%" }}>
           {/* Fastest Lap Badge */}
           <div
             style={{
@@ -1362,7 +1406,7 @@ function TimingTower({
                 type="button"
                 aria-label="Dismiss race control alert"
                 onClick={() => setOvertakeEvent(null)}
-                style={{ all: "unset", cursor: "pointer", color: "rgba(255,255,255,0.7)", fontSize: "0.85rem", padding: "0 4px", fontWeight: "900" }}
+                style={{ background: "transparent", border: "none", cursor: "pointer", color: "rgba(255,255,255,0.7)", fontSize: "0.85rem", padding: "0 4px", fontWeight: "900" }}
                 title="Dismiss alert"
               >
                 ✕
@@ -1520,7 +1564,11 @@ function TimingTower({
                   const headers = ["Pos", "No", "Code", "Driver", "Team", "Tire", "StintLaps", "WearPct", "Gap", "Interval", "S1", "S2", "S3", "BestLap", "Pits"];
                   const rows = drivers.map((d) => [d.pos, d.num, d.code, d.name, d.team, d.tire, d.tireAge || 0, d.wear || 0, d.gap, d.interval, d.s1, d.s2, d.s3, d.bestLap, d.pits || 0]);
                   downloadCsvFile(`timing_${activeCircuitId}_lap${effectiveLap}`, headers, rows);
-                  setDataSourceStatus(`Exported Lap ${effectiveLap} timing CSV (${rows.length} cars)`);
+                  setReplayState((prev) => ({
+                    ...prev,
+                    circuitId: activeCircuitId,
+                    status: `Exported Lap ${effectiveLap} timing CSV (${rows.length} cars)`,
+                  }));
                 }}
                 style={{
                   background: "rgba(255, 255, 255, 0.06)",
@@ -1662,7 +1710,9 @@ function TimingTower({
               alignItems: "center",
               justifyContent: "space-between",
               background: "linear-gradient(90deg, rgba(14, 20, 35, 0.95) 0%, rgba(22, 30, 50, 0.95) 50%, rgba(14, 20, 35, 0.95) 100%)",
-              border: "1px solid rgba(255, 153, 0, 0.35)",
+              borderTop: "1px solid rgba(255, 153, 0, 0.35)",
+              borderRight: "1px solid rgba(255, 153, 0, 0.35)",
+              borderBottom: "1px solid rgba(255, 153, 0, 0.35)",
               borderLeft: "4px solid #ff9900",
               borderRadius: "5px",
               padding: "6px 14px",
@@ -1766,7 +1816,9 @@ function TimingTower({
                 alignItems: "center",
                 justifyContent: "space-between",
                 background: "linear-gradient(90deg, #090e1a 0%, #141c2c 50%, #090e1a 100%)",
-                border: "2px solid #00e676",
+                borderTop: "2px solid #00e676",
+                borderRight: "2px solid #00e676",
+                borderBottom: "2px solid #00e676",
                 borderLeft: "8px solid #00e676",
                 borderRadius: "6px",
                 padding: "8px 14px",
@@ -1874,7 +1926,9 @@ function TimingTower({
                 alignItems: "center",
                 justifyContent: "space-between",
                 background: "linear-gradient(90deg, #090e1a 0%, #1e1b2e 50%, #090e1a 100%)",
-                border: "2px solid #ffd700",
+                borderTop: "2px solid #ffd700",
+                borderRight: "2px solid #ffd700",
+                borderBottom: "2px solid #ffd700",
                 borderLeft: "8px solid #ffd700",
                 borderRadius: "6px",
                 padding: "8px 14px",
@@ -1997,7 +2051,9 @@ function TimingTower({
             <div
               style={{
                 background: "linear-gradient(90deg, rgba(34, 28, 10, 0.98) 0%, rgba(20, 18, 12, 0.98) 100%)",
-                border: "2px solid #ffd700",
+                borderTop: "2px solid #ffd700",
+                borderRight: "2px solid #ffd700",
+                borderBottom: "2px solid #ffd700",
                 borderLeft: "8px solid #ffd700",
                 borderRadius: "6px",
                 padding: "10px 14px",
@@ -2111,7 +2167,9 @@ function TimingTower({
               <div
                 style={{
                   background: "linear-gradient(90deg, rgba(42, 14, 18, 0.98) 0%, rgba(24, 10, 14, 0.98) 100%)",
-                  border: "2px solid #ff1801",
+                  borderTop: "2px solid #ff1801",
+                  borderRight: "2px solid #ff1801",
+                  borderBottom: "2px solid #ff1801",
                   borderLeft: "8px solid #ff1801",
                   borderRadius: "6px",
                   padding: "10px 14px",
@@ -2350,7 +2408,7 @@ function TimingTower({
                   const isCompact = tableDensity === "compact";
 
                   // Driver Team Ownership Flag (Row-level Scope)
-                  const safePlayerTeam = playerTeam || localStorage.getItem("gp_strategy_team") || "Ferrari";
+                  const safePlayerTeam = playerTeam || readSavedTeamSafe() || "Ferrari";
                   const isDriverOnPlayerTeam = isDriverBelongingToTeam(d, safePlayerTeam);
 
                   // Metallic Position Pill Configuration
@@ -2385,7 +2443,15 @@ function TimingTower({
                   return (
                     <tr
                       key={d.num}
+                      tabIndex={0}
+                      aria-selected={isSelected}
                       onClick={() => setSelectedDriverIdx(index)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setSelectedDriverIdx(index);
+                        }
+                      }}
                       className={`f1-timing-row ${isOvertakeWinner ? "f1-row-overtake-winner" : ""} ${isOvertakeLoser ? "f1-row-overtake-loser" : ""}`}
                       style={{
                         background: isOvertakeWinner
@@ -2770,15 +2836,15 @@ function TimingTower({
                         ) : (
                           <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "flex-end", gap: "4px", fontFamily: "'Orbitron', monospace", fontSize: isCompact ? "0.70rem" : "0.74rem", color: "#e8e8f0" }}>
                             <span>{d.pos === 1 ? "—" : d.interval}</span>
-                            {d.pos > 1 && d.interval !== "—" && (
+                            {d.pos > 1 && d.interval !== "—" && (d.arrow === "up" || d.arrow === "down") && (
                               <span
                                 style={{
-                                  color: d.arrow === "down" ? "var(--neon-green)" : "var(--neon-red)",
+                                  color: d.arrow === "up" ? "var(--neon-green)" : "var(--neon-red)",
                                   fontSize: "0.64rem",
                                   fontWeight: "800",
                                 }}
                               >
-                                {d.arrow === "down" ? "▲" : "▼"}
+                                {d.arrow === "up" ? "▲" : "▼"}
                               </span>
                             )}
                           </div>
@@ -2849,7 +2915,7 @@ function TimingTower({
                                   borderRadius: "4px",
                                   boxShadow: isOverallFastest ? "0 0 10px rgba(204, 68, 255, 0.3)" : "none",
                                 }}
-                                title={isOverallFastest ? "Fastest Lap of the Grand Prix (+1 Bonus Point)" : undefined}
+                                title={isOverallFastest ? "Fastest Lap of the Grand Prix" : undefined}
                               >
                                 {isOverallFastest && <span style={{ fontSize: "0.60rem" }}>🟣</span>}
                                 {d.bestLap || "—"}

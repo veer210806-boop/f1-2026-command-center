@@ -23,13 +23,17 @@ const TeamBudgetSchema = new mongoose.Schema(
     car_model:       { type: String },
     championships:   { type: Number, default: 0 },
     drivers:         [{ type: String }],
-    total_budget:    { type: Number, default: 135000000 }, // $135M cap
+    total_budget:    { type: Number, default: 215000000 }, // 2026 FIA $215M operational cap
     spent:           { type: Number, default: 0 },
     car_image_url:   { type: String, default: "" },
     logo_url:        { type: String, default: "" },
     upgrades:        [UpgradeSchema],
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true },
+  }
 );
 
 // Virtual: remaining budget

@@ -34,15 +34,23 @@ router.get("/session/:driverCode", async (req, res) => {
 });
 
 // GET live timing tower: all 22 drivers calibrated to the selected Grand Prix
+function escapeRegex(str = "") {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 router.get("/timing-tower", async (req, res) => {
   try {
     const { lap = 20, circuit = "bahrain" } = req.query;
-    const targetLap = parseInt(lap);
+    const targetLap = parseInt(lap, 10);
+    if (!Number.isFinite(targetLap) || targetLap < 1) {
+      return res.status(400).json({ success: false, error: "lap must be a positive integer." });
+    }
 
     // Fetch circuit details
-    let circuitDoc = await Circuit.findOne({ circuit_id: circuit.toLowerCase() });
+    const cleanCircuit = String(circuit || "bahrain").trim();
+    let circuitDoc = await Circuit.findOne({ circuit_id: cleanCircuit.toLowerCase() });
     if (!circuitDoc) {
-      circuitDoc = await Circuit.findOne({ grand_prix_name: new RegExp(circuit, "i") });
+      circuitDoc = await Circuit.findOne({ grand_prix_name: new RegExp(escapeRegex(cleanCircuit), "i") });
     }
     if (!circuitDoc) {
       circuitDoc = await Circuit.findOne().sort({ round: 1 });
@@ -107,9 +115,9 @@ router.get("/timing-tower", async (req, res) => {
     // Sort by total time using Merge Sort
     const sorted = mergeSortByLapTime(timingData.map(d => ({ ...d, lap_time: d.total_time })));
 
-    // Add positions and gap to leader
+    // Add positions and gap to leader (strip temporary sort key `lap_time`)
     const leader = sorted[0] || { total_time: 0 };
-    const withPositions = sorted.map((driver, index) => ({
+    const withPositions = sorted.map(({ lap_time: _omitSortKey, ...driver }, index) => ({
       position:       index + 1,
       gap_to_leader:  parseFloat((driver.total_time - leader.total_time).toFixed(3)),
       gap_to_ahead:   index === 0 ? 0 : parseFloat((driver.total_time - sorted[index - 1].total_time).toFixed(3)),

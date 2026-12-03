@@ -5,7 +5,7 @@
 // Technical Rules:
 // 1. Official F1 Points Scoring: 1st=25, 2nd=18, 3rd=15, 4th=12,
 //    5th=10, 6th=8, 7th=6, 8th=4, 9th=2, 10th=1.
-// 2. Fastest Lap Bonus: +1 point if finisher is inside top 10.
+// 2. Fastest Lap Highlight: fastest lap in the GP receives purple highlight (0 bonus pts from 2026).
 // 3. Constructors score the sum of points of both their drivers.
 // 4. If a race is restarted, that race's points are reversed back.
 // 5. If the user changes team, all season points reset from 0 for Race 1.
@@ -152,13 +152,13 @@ export function recordRaceResultToScoreboard(
     });
   }
 
-  // Map drivers to official F1 classification & points
+  // Map drivers to official 2026 F1 classification & points (no +1 FL bonus point in 2026)
   const classifiedDrivers = gridDrivers.map((d, idx) => {
     const pos = idx + 1;
     const basePts = pos <= 10 ? F1_POINTS_TABLE[pos - 1] : 0;
-    const isFastestLap = d.code === fastCode && pos <= 10;
+    const isFastestLap = d.code === fastCode;
     const sprintPts = sprintPointsByCode[d.code] || 0;
-    const totalPts = basePts + (isFastestLap ? 1 : 0) + sprintPts;
+    const totalPts = basePts + sprintPts;
 
     return {
       code: d.code,

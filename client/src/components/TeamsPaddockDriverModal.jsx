@@ -6,6 +6,13 @@ import { DRIVER_PHOTOS, NATIONALITY_TO_FIA, getTeamLogo } from "../data/f1MediaA
 import { getDriverProfile, GRID_DRIVER_CODES } from "../data/driverProfiles2026";
 import { useModalDialog } from "../utils/useModalDialog";
 
+function formatLapTime(seconds) {
+  if (!seconds || seconds <= 0) return "--:--";
+  const mins = Math.floor(seconds / 60);
+  const secs = (seconds % 60).toFixed(3);
+  return `${mins}:${secs.padStart(6, "0")}`;
+}
+
 export default function TeamsPaddockDriverModal({
   activeDriverModal,
   teams = [],
@@ -14,6 +21,7 @@ export default function TeamsPaddockDriverModal({
   onClose,
 }) {
   const [modalTab, setModalTab] = useState("stats");
+  const [imgErrorCode, setImgErrorCode] = useState(null);
   const driverDialogRef = useModalDialog(Boolean(activeDriverModal), onClose);
 
   const getDriverPhoto = (code) => DRIVER_PHOTOS[code] || "";
@@ -35,8 +43,13 @@ export default function TeamsPaddockDriverModal({
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (!activeDriverModal) return;
-      if (e.key === "ArrowLeft") navigateDriver(-1);
-      else if (e.key === "ArrowRight") navigateDriver(1);
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        navigateDriver(-1);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        navigateDriver(1);
+      }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
@@ -56,7 +69,7 @@ export default function TeamsPaddockDriverModal({
           border: "1px solid rgba(255,255,255,0.16)",
           borderRadius: "20px",
           padding: 0,
-          overflow: "hidden",
+          overflowY: "auto",
           boxShadow: "0 30px 80px rgba(0,0,0,0.9)",
         }}
       >
@@ -119,6 +132,8 @@ export default function TeamsPaddockDriverModal({
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "10px",
                   padding: "16px 24px",
                   borderBottom: `1px solid ${color}22`,
                   background: `linear-gradient(135deg, rgba(10,12,20,0.97) 0%, ${color}08 100%)`,
@@ -362,11 +377,13 @@ export default function TeamsPaddockDriverModal({
                         }}
                         onMouseEnter={(e) => { e.currentTarget.style.transform = "scale(1.05) translateY(2px)"; }}
                         onMouseLeave={(e) => { e.currentTarget.style.transform = "scale(1) translateY(0)"; }}
-                        onError={(e) => { e.target.style.display = 'none'; }}
+                        onError={() => setImgErrorCode(code)}
                       />
-                    ) : (
-                      <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "4rem", color: color }}>
-                        🏎️
+                    ) : null}
+                    {(!photo || imgErrorCode === code) && (
+                      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", fontSize: "2.6rem", fontWeight: 900, fontFamily: "'Orbitron', monospace", color }}>
+                        <span>#{driverObj.number}</span>
+                        <span style={{ fontSize: "1rem", color: "#fff" }}>{driverObj.code}</span>
                       </div>
                     )}
 
@@ -403,7 +420,7 @@ export default function TeamsPaddockDriverModal({
                       </span>
                       <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.78rem", color: "#fff", background: "rgba(255,255,255,0.06)", padding: "3px 8px", borderRadius: "4px" }}>
                         <span style={{ color: "var(--neon-yellow)", fontWeight: "900", fontFamily: "'Orbitron', monospace", background: "rgba(255,215,0,0.12)", border: "1px solid rgba(255,215,0,0.3)", padding: "1px 5px", borderRadius: "3px" }}>
-                          {NATIONALITY_TO_FIA[profile.country || profile.nationality || driverObj.nationality] || (profile.country || profile.nationality || driverObj.nationality || "FIA").slice(0, 3).toUpperCase()}
+                          {NATIONALITY_TO_FIA[driverObj.nationality] || NATIONALITY_TO_FIA[profile.nationality] || NATIONALITY_TO_FIA[profile.country] || profile.country_code || "FIA"}
                         </span>
                         <span>{profile.country || profile.nationality || driverObj.nationality}</span>
                       </span>
@@ -523,8 +540,10 @@ export default function TeamsPaddockDriverModal({
                         ].map((stat, i) => (
                           <div key={stat.label} style={{
                             background: "linear-gradient(135deg, rgba(26,30,48,0.7) 0%, rgba(12,15,24,0.92) 100%)",
-                            border: "1px solid rgba(255,255,255,0.1)",
                             borderTop: `3px solid ${stat.glow !== "transparent" ? stat.valueColor : "rgba(255,255,255,0.2)"}`,
+                            borderRight: "1px solid rgba(255,255,255,0.1)",
+                            borderBottom: "1px solid rgba(255,255,255,0.1)",
+                            borderLeft: "1px solid rgba(255,255,255,0.1)",
                             borderRadius: "12px",
                             padding: "16px 14px",
                             textAlign: "center",
@@ -598,10 +617,14 @@ export default function TeamsPaddockDriverModal({
                       >
                         <div>
                           <div style={{ fontSize: "0.75rem", color: "var(--text-secondary)", textTransform: "uppercase" }}>
-                            2026 Season Championship Standing
+                            Career Championship Tally
                           </div>
                           <div style={{ fontFamily: "'Orbitron', monospace", fontSize: "1.1rem", fontWeight: "800", color: "#fff", marginTop: "2px" }}>
-                            P#{[...drivers].sort((a, b) => (b.points || 0) - (a.points || 0)).findIndex(d => d.code === driverObj.code) + 1} &nbsp;·&nbsp; {driverObj.points || 0} World Championship Points
+                            {(() => {
+                              const rankIdx = [...drivers].sort((a, b) => (b.points || 0) - (a.points || 0)).findIndex((d) => d.code === driverObj.code);
+                              const rankLabel = rankIdx >= 0 ? `Grid Career Rank #${rankIdx + 1}` : driverObj.code;
+                              return `${rankLabel} · ${driverObj.points || 0} Career Points`;
+                            })()}
                           </div>
                         </div>
 
@@ -653,7 +676,9 @@ export default function TeamsPaddockDriverModal({
                               key={i}
                               style={{
                                 background: "rgba(255,255,255,0.02)",
-                                border: "1px solid rgba(255,255,255,0.06)",
+                                borderTop: "1px solid rgba(255,255,255,0.06)",
+                                borderRight: "1px solid rgba(255,255,255,0.06)",
+                                borderBottom: "1px solid rgba(255,255,255,0.06)",
                                 borderLeft: `3px solid ${i === 0 ? color : "rgba(255,255,255,0.15)"}`,
                                 borderRadius: "8px",
                                 padding: "14px 18px",
@@ -812,7 +837,9 @@ export default function TeamsPaddockDriverModal({
                                 gap: "16px",
                                 alignItems: "flex-start",
                                 background: "rgba(255,255,255,0.02)",
-                                border: "1px solid rgba(255,255,255,0.06)",
+                                borderTop: "1px solid rgba(255,255,255,0.06)",
+                                borderRight: "1px solid rgba(255,255,255,0.06)",
+                                borderBottom: "1px solid rgba(255,255,255,0.06)",
                                 borderLeft: `3px solid ${color}`,
                                 borderRadius: "10px",
                                 padding: "14px 16px",

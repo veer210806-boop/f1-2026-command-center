@@ -6,10 +6,12 @@ import { useState, useEffect, useMemo, memo } from "react";
 import { DRIVER_PHOTOS, TEAM_CARS, TEAM_LOGOS, NATIONALITY_TO_FIA, getDriverFaceUrl, getTeamLogo } from "../data/f1MediaAssets2026";
 import { DRIVER_PROFILES_2026 } from "../data/driverProfiles2026";
 import { TEAM_PERFORMANCE_2026 } from "../data/teamPerformance2026";
+import { isDriverBelongingToTeam } from "../data/constructors2026";
 import TeamRadioModal from "./TeamRadioModal";
 import TeamsPaddockDriverModal from "./TeamsPaddockDriverModal";
 
-const API = import.meta.env.VITE_API_URL || "";
+const RAW_API = import.meta.env.VITE_API_URL || "";
+const API = RAW_API ? (RAW_API.replace(/\/+$/, "").endsWith("/api") ? RAW_API.replace(/\/+$/, "") : `${RAW_API.replace(/\/+$/, "")}/api`) : "";
 
 const STATIC_TEAMS = [
   {
@@ -21,11 +23,11 @@ const STATIC_TEAMS = [
     team_principal: "Andrea Stella",
     power_unit: "Mercedes 2026 Spec",
     base_location: "Woking, United Kingdom",
-    car_model: "MCL39",
+    car_model: "MCL40",
     championships: 9,
     drivers: ["NOR", "PIA"],
-    total_budget: 135000000,
-    spent: 118400000,
+    total_budget: 215000000,
+    spent: 188600000,
     car_image_url: TEAM_CARS["McLaren"],
     logo_url: TEAM_LOGOS["McLaren"],
   },
@@ -41,8 +43,8 @@ const STATIC_TEAMS = [
     car_model: "SF-26",
     championships: 16,
     drivers: ["LEC", "HAM"],
-    total_budget: 135000000,
-    spent: 121500000,
+    total_budget: 215000000,
+    spent: 193500000,
     car_image_url: TEAM_CARS["Ferrari"],
     logo_url: TEAM_LOGOS["Ferrari"],
   },
@@ -58,8 +60,8 @@ const STATIC_TEAMS = [
     car_model: "RB22",
     championships: 6,
     drivers: ["VER", "HAD"],
-    total_budget: 135000000,
-    spent: 123800000,
+    total_budget: 215000000,
+    spent: 197200000,
     car_image_url: TEAM_CARS["Red Bull Racing"],
     logo_url: TEAM_LOGOS["Red Bull Racing"],
   },
@@ -75,8 +77,8 @@ const STATIC_TEAMS = [
     car_model: "W17",
     championships: 8,
     drivers: ["RUS", "ANT"],
-    total_budget: 135000000,
-    spent: 117200000,
+    total_budget: 215000000,
+    spent: 186700000,
     car_image_url: TEAM_CARS["Mercedes"],
     logo_url: TEAM_LOGOS["Mercedes"],
   },
@@ -92,8 +94,8 @@ const STATIC_TEAMS = [
     car_model: "AMR26",
     championships: 0,
     drivers: ["ALO", "STR"],
-    total_budget: 135000000,
-    spent: 114600000,
+    total_budget: 215000000,
+    spent: 182500000,
     car_image_url: TEAM_CARS["Aston Martin"],
     logo_url: TEAM_LOGOS["Aston Martin"],
   },
@@ -109,8 +111,8 @@ const STATIC_TEAMS = [
     car_model: "FW48",
     championships: 9,
     drivers: ["ALB", "SAI"],
-    total_budget: 135000000,
-    spent: 109800000,
+    total_budget: 215000000,
+    spent: 174900000,
     car_image_url: TEAM_CARS["Williams"],
     logo_url: TEAM_LOGOS["Williams"],
   },
@@ -126,8 +128,8 @@ const STATIC_TEAMS = [
     car_model: "A526",
     championships: 2,
     drivers: ["GAS", "COL"],
-    total_budget: 135000000,
-    spent: 106500000,
+    total_budget: 215000000,
+    spent: 169600000,
     car_image_url: TEAM_CARS["Alpine"],
     logo_url: TEAM_LOGOS["Alpine"],
   },
@@ -143,8 +145,8 @@ const STATIC_TEAMS = [
     car_model: "VF-26",
     championships: 0,
     drivers: ["OCO", "BEA"],
-    total_budget: 135000000,
-    spent: 103200000,
+    total_budget: 215000000,
+    spent: 164400000,
     car_image_url: TEAM_CARS["Haas"],
     logo_url: TEAM_LOGOS["Haas"],
   },
@@ -160,8 +162,8 @@ const STATIC_TEAMS = [
     car_model: "VCARB 03",
     championships: 0,
     drivers: ["LAW", "LIN"],
-    total_budget: 135000000,
-    spent: 105400000,
+    total_budget: 215000000,
+    spent: 168500000,
     car_image_url: TEAM_CARS["RB"],
     logo_url: TEAM_LOGOS["RB"],
   },
@@ -177,8 +179,8 @@ const STATIC_TEAMS = [
     car_model: "R26",
     championships: 0,
     drivers: ["HUL", "BOR"],
-    total_budget: 135000000,
-    spent: 112000000,
+    total_budget: 215000000,
+    spent: 178400000,
     car_image_url: TEAM_CARS["Audi"],
     logo_url: TEAM_LOGOS["Audi"],
   },
@@ -188,42 +190,42 @@ const STATIC_TEAMS = [
     short_code: "CAD",
     primary_color: "#FFC72C",
     secondary_color: "#1C1C1C",
-    team_principal: "Steve O'Rourke",
+    team_principal: "Marcin Budkowski",
     power_unit: "Ferrari 2026 / Cadillac Turbo",
     base_location: "Fishers, Indiana, USA",
     car_model: "CAD-01",
     championships: 0,
     drivers: ["PER", "BOT"],
-    total_budget: 135000000,
-    spent: 108500000,
+    total_budget: 215000000,
+    spent: 163100000,
     car_image_url: TEAM_CARS["Cadillac"],
     logo_url: TEAM_LOGOS["Cadillac"],
   },
 ];
 
 const STATIC_DRIVERS = [
-  { name: "Lando Norris",      code: "NOR", number: 1,  team: "McLaren",         nationality: "British",      flag: "🇬🇧", base_pace: 83.6, tire_mgmt_rating: 91, wins: 8,   podiums: 37, points: 1280, championships: 1, photo_url: DRIVER_PHOTOS["NOR"] },
-  { name: "Oscar Piastri",     code: "PIA", number: 81, team: "McLaren",         nationality: "Australian",   flag: "🇦🇺", base_pace: 83.9, tire_mgmt_rating: 87, wins: 4,   podiums: 19, points: 640,  championships: 0, photo_url: DRIVER_PHOTOS["PIA"] },
-  { name: "Charles Leclerc",   code: "LEC", number: 16, team: "Ferrari",         nationality: "Monegasque",   flag: "🇲🇨", base_pace: 83.7, tire_mgmt_rating: 88, wins: 9,   podiums: 48, points: 1540, championships: 0, photo_url: DRIVER_PHOTOS["LEC"] },
-  { name: "Lewis Hamilton",    code: "HAM", number: 44, team: "Ferrari",         nationality: "British",      flag: "🇬🇧", base_pace: 83.9, tire_mgmt_rating: 93, wins: 105, podiums: 202,points: 4890, championships: 7, photo_url: DRIVER_PHOTOS["HAM"] },
-  { name: "Max Verstappen",    code: "VER", number: 3,  team: "Red Bull Racing", nationality: "Dutch",        flag: "🇳🇱", base_pace: 83.5, tire_mgmt_rating: 95, wins: 71,  podiums: 125,points: 3390, championships: 4, photo_url: DRIVER_PHOTOS["VER"] },
-  { name: "Isack Hadjar",      code: "HAD", number: 6,  team: "Red Bull Racing", nationality: "French",       flag: "🇫🇷", base_pace: 84.3, tire_mgmt_rating: 79, wins: 0,   podiums: 0,  points: 24,   championships: 0, photo_url: DRIVER_PHOTOS["HAD"] },
-  { name: "George Russell",    code: "RUS", number: 63, team: "Mercedes",        nationality: "British",      flag: "🇬🇧", base_pace: 83.8, tire_mgmt_rating: 89, wins: 4,   podiums: 22, points: 890,  championships: 0, photo_url: DRIVER_PHOTOS["RUS"] },
-  { name: "Andrea Kimi Antonelli", code: "ANT", number: 12, team: "Mercedes",   nationality: "Italian",      flag: "🇮🇹", base_pace: 84.4, tire_mgmt_rating: 78, wins: 0,   podiums: 1,  points: 45,   championships: 0, photo_url: DRIVER_PHOTOS["ANT"] },
-  { name: "Fernando Alonso",   code: "ALO", number: 14, team: "Aston Martin",    nationality: "Spanish",      flag: "🇪🇸", base_pace: 84.2, tire_mgmt_rating: 95, wins: 32,  podiums: 106,points: 2340, championships: 2, photo_url: DRIVER_PHOTOS["ALO"] },
-  { name: "Lance Stroll",      code: "STR", number: 18, team: "Aston Martin",    nationality: "Canadian",     flag: "🇨🇦", base_pace: 85.0, tire_mgmt_rating: 76, wins: 0,   podiums: 3,  points: 310,  championships: 0, photo_url: DRIVER_PHOTOS["STR"] },
-  { name: "Alexander Albon",   code: "ALB", number: 23, team: "Williams",        nationality: "Thai",         flag: "🇹🇭", base_pace: 84.4, tire_mgmt_rating: 82, wins: 0,   podiums: 2,  points: 260,  championships: 0, photo_url: DRIVER_PHOTOS["ALB"] },
-  { name: "Carlos Sainz Jr.",  code: "SAI", number: 55, team: "Williams",        nationality: "Spanish",      flag: "🇪🇸", base_pace: 84.1, tire_mgmt_rating: 89, wins: 4,   podiums: 27, points: 1290, championships: 0, photo_url: DRIVER_PHOTOS["SAI"] },
-  { name: "Liam Lawson",       code: "LAW", number: 30, team: "RB",              nationality: "New Zealander",flag: "🇳🇿", base_pace: 84.5, tire_mgmt_rating: 80, wins: 0,   podiums: 1,  points: 58,   championships: 0, photo_url: DRIVER_PHOTOS["LAW"] },
-  { name: "Arvid Lindblad",    code: "LIN", number: 41, team: "RB",              nationality: "British",      flag: "🇬🇧", base_pace: 84.8, tire_mgmt_rating: 75, wins: 0,   podiums: 0,  points: 10,   championships: 0, photo_url: DRIVER_PHOTOS["LIN"] },
-  { name: "Pierre Gasly",      code: "GAS", number: 10, team: "Alpine",          nationality: "French",       flag: "🇫🇷", base_pace: 84.5, tire_mgmt_rating: 83, wins: 1,   podiums: 5,  points: 450,  championships: 0, photo_url: DRIVER_PHOTOS["GAS"] },
-  { name: "Franco Colapinto",  code: "COL", number: 43, team: "Alpine",          nationality: "Argentine",    flag: "🇦🇷", base_pace: 84.7, tire_mgmt_rating: 77, wins: 0,   podiums: 0,  points: 28,   championships: 0, photo_url: DRIVER_PHOTOS["COL"] },
-  { name: "Esteban Ocon",      code: "OCO", number: 31, team: "Haas",            nationality: "French",       flag: "🇫🇷", base_pace: 84.6, tire_mgmt_rating: 81, wins: 1,   podiums: 4,  points: 460,  championships: 0, photo_url: DRIVER_PHOTOS["OCO"] },
-  { name: "Oliver Bearman",    code: "BEA", number: 87, team: "Haas",            nationality: "British",      flag: "🇬🇧", base_pace: 84.7, tire_mgmt_rating: 78, wins: 0,   podiums: 0,  points: 34,   championships: 0, photo_url: DRIVER_PHOTOS["BEA"] },
-  { name: "Nico Hülkenberg",   code: "HUL", number: 27, team: "Audi",            nationality: "German",       flag: "🇩🇪", base_pace: 84.6, tire_mgmt_rating: 84, wins: 0,   podiums: 0,  points: 590,  championships: 0, photo_url: DRIVER_PHOTOS["HUL"] },
-  { name: "Gabriel Bortoleto", code: "BOR", number: 5,  team: "Audi",            nationality: "Brazilian",    flag: "🇧🇷", base_pace: 84.9, tire_mgmt_rating: 76, wins: 0,   podiums: 0,  points: 16,   championships: 0, photo_url: DRIVER_PHOTOS["BOR"] },
-  { name: "Sergio Pérez",      code: "PER", number: 11, team: "Cadillac",        nationality: "Mexican",      flag: "🇲🇽", base_pace: 84.4, tire_mgmt_rating: 90, wins: 6,   podiums: 39, points: 1640, championships: 0, photo_url: DRIVER_PHOTOS["PER"] },
-  { name: "Valtteri Bottas",   code: "BOT", number: 77, team: "Cadillac",        nationality: "Finnish",      flag: "🇫🇮", base_pace: 84.3, tire_mgmt_rating: 88, wins: 10,  podiums: 67, points: 1797, championships: 0, photo_url: DRIVER_PHOTOS["BOT"] },
+  { name: "Lando Norris",      code: "NOR", number: 1,  team: "McLaren",         nationality: "British",      flag: "🇬🇧", base_pace: 83.6, tire_mgmt_rating: 91, wins: 10,  podiums: 43, points: 1430,   championships: 1, photo_url: DRIVER_PHOTOS["NOR"] },
+  { name: "Oscar Piastri",     code: "PIA", number: 81, team: "McLaren",         nationality: "Australian",   flag: "🇦🇺", base_pace: 83.9, tire_mgmt_rating: 87, wins: 9,   podiums: 25, points: 799,    championships: 0, photo_url: DRIVER_PHOTOS["PIA"] },
+  { name: "Charles Leclerc",   code: "LEC", number: 16, team: "Ferrari",         nationality: "Monegasque",   flag: "🇲🇨", base_pace: 83.7, tire_mgmt_rating: 88, wins: 8,   podiums: 50, points: 1672,   championships: 0, photo_url: DRIVER_PHOTOS["LEC"] },
+  { name: "Lewis Hamilton",    code: "HAM", number: 44, team: "Ferrari",         nationality: "British",      flag: "🇬🇧", base_pace: 83.9, tire_mgmt_rating: 93, wins: 105, podiums: 201,points: 4984.5, championships: 7, photo_url: DRIVER_PHOTOS["HAM"] },
+  { name: "Max Verstappen",    code: "VER", number: 3,  team: "Red Bull Racing", nationality: "Dutch",        flag: "🇳🇱", base_pace: 83.5, tire_mgmt_rating: 95, wins: 71,  podiums: 127,points: 3435.5, championships: 4, photo_url: DRIVER_PHOTOS["VER"] },
+  { name: "Isack Hadjar",      code: "HAD", number: 6,  team: "Red Bull Racing", nationality: "French",       flag: "🇫🇷", base_pace: 84.3, tire_mgmt_rating: 79, wins: 0,   podiums: 1,  points: 51,     championships: 0, photo_url: DRIVER_PHOTOS["HAD"] },
+  { name: "George Russell",    code: "RUS", number: 63, team: "Mercedes",        nationality: "British",      flag: "🇬🇧", base_pace: 83.8, tire_mgmt_rating: 89, wins: 5,   podiums: 24, points: 960,    championships: 0, photo_url: DRIVER_PHOTOS["RUS"] },
+  { name: "Andrea Kimi Antonelli", code: "ANT", number: 12, team: "Mercedes",   nationality: "Italian",      flag: "🇮🇹", base_pace: 84.4, tire_mgmt_rating: 78, wins: 0,   podiums: 2,  points: 150,    championships: 0, photo_url: DRIVER_PHOTOS["ANT"] },
+  { name: "Fernando Alonso",   code: "ALO", number: 14, team: "Aston Martin",    nationality: "Spanish",      flag: "🇪🇸", base_pace: 84.2, tire_mgmt_rating: 95, wins: 32,  podiums: 106,points: 2385,   championships: 2, photo_url: DRIVER_PHOTOS["ALO"] },
+  { name: "Lance Stroll",      code: "STR", number: 18, team: "Aston Martin",    nationality: "Canadian",     flag: "🇨🇦", base_pace: 85.0, tire_mgmt_rating: 76, wins: 0,   podiums: 3,  points: 301,    championships: 0, photo_url: DRIVER_PHOTOS["STR"] },
+  { name: "Alexander Albon",   code: "ALB", number: 23, team: "Williams",        nationality: "Thai",         flag: "🇹🇭", base_pace: 84.4, tire_mgmt_rating: 82, wins: 0,   podiums: 2,  points: 313,    championships: 0, photo_url: DRIVER_PHOTOS["ALB"] },
+  { name: "Carlos Sainz Jr.",  code: "SAI", number: 55, team: "Williams",        nationality: "Spanish",      flag: "🇪🇸", base_pace: 84.1, tire_mgmt_rating: 89, wins: 4,   podiums: 27, points: 1286.5, championships: 0, photo_url: DRIVER_PHOTOS["SAI"] },
+  { name: "Liam Lawson",       code: "LAW", number: 30, team: "RB",              nationality: "New Zealander",flag: "🇳🇿", base_pace: 84.5, tire_mgmt_rating: 80, wins: 0,   podiums: 0,  points: 42,     championships: 0, photo_url: DRIVER_PHOTOS["LAW"] },
+  { name: "Arvid Lindblad",    code: "LIN", number: 41, team: "RB",              nationality: "British",      flag: "🇬🇧", base_pace: 84.8, tire_mgmt_rating: 75, wins: 0,   podiums: 0,  points: 0,      championships: 0, photo_url: DRIVER_PHOTOS["LIN"] },
+  { name: "Pierre Gasly",      code: "GAS", number: 10, team: "Alpine",          nationality: "French",       flag: "🇫🇷", base_pace: 84.5, tire_mgmt_rating: 83, wins: 1,   podiums: 5,  points: 456,    championships: 0, photo_url: DRIVER_PHOTOS["GAS"] },
+  { name: "Franco Colapinto",  code: "COL", number: 43, team: "Alpine",          nationality: "Argentine",    flag: "🇦🇷", base_pace: 84.7, tire_mgmt_rating: 77, wins: 0,   podiums: 0,  points: 5,      championships: 0, photo_url: DRIVER_PHOTOS["COL"] },
+  { name: "Esteban Ocon",      code: "OCO", number: 31, team: "Haas",            nationality: "French",       flag: "🇫🇷", base_pace: 84.6, tire_mgmt_rating: 81, wins: 1,   podiums: 4,  points: 460,    championships: 0, photo_url: DRIVER_PHOTOS["OCO"] },
+  { name: "Oliver Bearman",    code: "BEA", number: 87, team: "Haas",            nationality: "British",      flag: "🇬🇧", base_pace: 84.7, tire_mgmt_rating: 78, wins: 0,   podiums: 0,  points: 48,     championships: 0, photo_url: DRIVER_PHOTOS["BEA"] },
+  { name: "Nico Hülkenberg",   code: "HUL", number: 27, team: "Audi",            nationality: "German",       flag: "🇩🇪", base_pace: 84.6, tire_mgmt_rating: 84, wins: 0,   podiums: 0,  points: 581,    championships: 0, photo_url: DRIVER_PHOTOS["HUL"] },
+  { name: "Gabriel Bortoleto", code: "BOR", number: 5,  team: "Audi",            nationality: "Brazilian",    flag: "🇧🇷", base_pace: 84.9, tire_mgmt_rating: 76, wins: 0,   podiums: 0,  points: 19,     championships: 0, photo_url: DRIVER_PHOTOS["BOR"] },
+  { name: "Sergio Pérez",      code: "PER", number: 11, team: "Cadillac",        nationality: "Mexican",      flag: "🇲🇽", base_pace: 84.4, tire_mgmt_rating: 90, wins: 6,   podiums: 39, points: 1638,   championships: 0, photo_url: DRIVER_PHOTOS["PER"] },
+  { name: "Valtteri Bottas",   code: "BOT", number: 77, team: "Cadillac",        nationality: "Finnish",      flag: "🇫🇮", base_pace: 84.3, tire_mgmt_rating: 88, wins: 10,  podiums: 67, points: 1797,   championships: 0, photo_url: DRIVER_PHOTOS["BOT"] },
 ];
 
 const CONSTRUCTOR_RANK_ORDER = {
@@ -232,11 +234,11 @@ const CONSTRUCTOR_RANK_ORDER = {
   "Red Bull Racing": 3,
   "Mercedes": 4,
   "Aston Martin": 5,
-  "Alpine": 6,
-  "Haas": 7,
-  "Williams": 8,
-  "RB": 9,
-  "Racing Bulls": 9,
+  "Williams": 6,
+  "RB": 7,
+  "Racing Bulls": 7,
+  "Alpine": 8,
+  "Haas": 9,
   "Audi": 10,
   "Cadillac": 11,
 };
@@ -245,7 +247,7 @@ const TEAM_TECH_DATA = {
   McLaren: {
     rank: 1,
     reigningChampion: true,
-    chassis: "MCL39",
+    chassis: "MCL40",
     powerOutput: "1,040+ HP Hybrid",
     techDirector: "Rob Marshall & Peter Prodromou",
     engineSpec: "Mercedes-AMG 2026 Works MGU-K (350kW)",
@@ -299,7 +301,7 @@ const TEAM_TECH_DATA = {
     flag: "🇬🇧",
   },
   Alpine: {
-    rank: 6,
+    rank: 8,
     chassis: "A526",
     powerOutput: "1,030+ HP Hybrid",
     techDirector: "David Sanchez",
@@ -310,7 +312,7 @@ const TEAM_TECH_DATA = {
     flag: "🇬🇧",
   },
   Haas: {
-    rank: 7,
+    rank: 9,
     chassis: "VF-26",
     powerOutput: "1,030+ HP Hybrid",
     techDirector: "Andrea De Zordo",
@@ -321,7 +323,7 @@ const TEAM_TECH_DATA = {
     flag: "🇺🇸",
   },
   Williams: {
-    rank: 8,
+    rank: 6,
     chassis: "FW48",
     powerOutput: "1,035+ HP Hybrid",
     techDirector: "Pat Fry",
@@ -332,7 +334,7 @@ const TEAM_TECH_DATA = {
     flag: "🇬🇧",
   },
   RB: {
-    rank: 9,
+    rank: 7,
     chassis: "VCARB 03",
     powerOutput: "1,030+ HP Hybrid",
     techDirector: "Jody Egginton",
@@ -501,7 +503,7 @@ function TeamsPaddock() {
       list = list.filter((d) => (d.wins || DRIVER_PROFILES_2026[d.code]?.wins || 0) > 0);
     }
     if (driverFilterTeam !== "all") {
-      list = list.filter((d) => d.team.toLowerCase() === driverFilterTeam.toLowerCase());
+      list = list.filter((d) => isDriverBelongingToTeam(d, driverFilterTeam));
     }
     if (driverSortMode === "points") {
       list.sort((a, b) => (b.points || DRIVER_PROFILES_2026[b.code]?.career_points || 0) - (a.points || DRIVER_PROFILES_2026[a.code]?.career_points || 0));
@@ -541,8 +543,10 @@ function TeamsPaddock() {
           alignItems: "center",
           gap: "12px",
           background: "linear-gradient(180deg, rgba(20, 24, 38, 0.98) 0%, rgba(10, 13, 22, 0.98) 100%)",
-          border: "1px solid rgba(255, 255, 255, 0.12)",
           borderTop: "3px solid var(--neon-red)",
+          borderRight: "1px solid rgba(255, 255, 255, 0.12)",
+          borderBottom: "1px solid rgba(255, 255, 255, 0.12)",
+          borderLeft: "1px solid rgba(255, 255, 255, 0.12)",
           borderRadius: "10px",
           padding: "8px 16px",
           boxShadow: "0 6px 24px rgba(0, 0, 0, 0.7), 0 0 16px rgba(232, 0, 45, 0.15)",
@@ -924,10 +928,10 @@ function TeamsPaddock() {
                 }}
               >
                 {[
-                  { id: "all", label: "ALL GRID (22)" },
-                  { id: "champions", label: "👑 CHAMPIONS (4)" },
-                  { id: "winners", label: "⚡ GP WINNERS (11)" },
-                  { id: "rookies", label: "⭐ ROOKIES (6)" },
+                  { id: "all", label: `ALL GRID (${drivers.length})` },
+                  { id: "champions", label: `👑 CHAMPIONS (${drivers.filter((d) => (d.championships || DRIVER_PROFILES_2026[d.code]?.championships || 0) > 0).length})` },
+                  { id: "winners", label: `⚡ GP WINNERS (${drivers.filter((d) => (d.wins || DRIVER_PROFILES_2026[d.code]?.wins || 0) > 0).length})` },
+                  { id: "rookies", label: `⭐ ROOKIES (${drivers.filter((d) => ["ANT", "HAD", "LIN", "BOR", "COL", "BEA"].includes(d.code)).length})` },
                 ].map((f) => {
                   const isAct = driverFilterCategory === f.id;
                   return (
@@ -997,6 +1001,7 @@ function TeamsPaddock() {
                 </span>
                 <select
                   id="driver-team-filter"
+                  aria-label="Filter drivers by constructor"
                   value={driverFilterTeam}
                   onChange={(e) => setDriverFilterTeam(e.target.value)}
                   style={{
@@ -1134,7 +1139,7 @@ function TeamsPaddock() {
         <div className="constructors-showroom" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
 
           {/* 11 Constructors Showroom Cards Grid */}
-          <div className="constructors-garage-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(380px, 1fr))", gap: "22px" }}>
+          <div className="constructors-garage-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 340px), 1fr))", gap: "22px" }}>
             {processedTeams.map((t) => {
               const color = t.primary_color || "var(--neon-red)";
               const carImg = t.car_image_url || getTeamCar(t.team);
@@ -1163,8 +1168,8 @@ function TeamsPaddock() {
                 })
               );
 
-              const totalBudget = t.total_budget || 135000000;
-              const spentBudget = t.spent || 110000000;
+              const totalBudget = t.total_budget || 215000000;
+              const spentBudget = t.spent || 175000000;
               const spentPct = Math.min(100, Math.round((spentBudget / totalBudget) * 100));
               const remainingBudget = ((totalBudget - spentBudget) / 1000000).toFixed(1);
 
@@ -1506,9 +1511,19 @@ function TeamsPaddock() {
                       return (
                         <div
                           key={dr.code}
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`Inspect ${dr.name} profile`}
                           onClick={(e) => {
                             e.stopPropagation();
                             setActiveDriverModal(dr);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setActiveDriverModal(dr);
+                            }
                           }}
                           style={{
                             display: "flex",
@@ -1683,7 +1698,7 @@ function TeamsPaddock() {
       {viewMode === "drivers" && (
         <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
           {/* 22 Drivers Holographic Trading Cards Grid */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: "22px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 300px), 1fr))", gap: "22px" }}>
             {processedDrivers.map((d) => {
               const teamObj = teams.find((t) => t.team.toLowerCase() === d.team.toLowerCase() || (t.drivers && t.drivers.includes(d.code)));
               const color = teamObj?.primary_color || "var(--neon-red)";
@@ -1710,8 +1725,17 @@ function TeamsPaddock() {
                 <div
                   key={d.code}
                   className="gpu-card-tall"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Open ${d.name} full dossier`}
                   onClick={() => {
                     setActiveDriverModal(d);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setActiveDriverModal(d);
+                    }
                   }}
                   style={{
                     background: "linear-gradient(175deg, rgba(16, 21, 33, 0.94) 0%, rgba(9, 12, 20, 0.98) 100%)",
@@ -2164,12 +2188,13 @@ function TeamsPaddock() {
         const currentCar = currentTeam.car_image_url || getTeamCar(currentTeam.team);
         const currentColor = currentTeam.primary_color || "var(--neon-red)";
         const currentLogo = getTeamLogo(currentTeam.team) || currentTeam.logo_url;
-        const spent = currentTeam.spent || 110000000;
-        const headroom = Math.max(0, 135000000 - spent);
-        const spentPct = Math.min(100, (spent / 135000000) * 100);
+        const spent = currentTeam.spent || 175000000;
+        const budgetCeiling = currentTeam.total_budget || 215000000;
+        const headroom = Math.max(0, budgetCeiling - spent);
+        const spentPct = Math.min(100, (spent / budgetCeiling) * 100);
 
         return (
-          <div style={{ display: "grid", gridTemplateColumns: "390px 1fr", gap: "24px", alignItems: "start" }}>
+          <div className="paddock-split-grid" style={{ display: "grid", gridTemplateColumns: "390px 1fr", gap: "24px", alignItems: "start" }}>
             {/* ── 11 Teams Column (High-Tech Constructor Selector) ── */}
             <div style={{
               display: "flex",
@@ -2230,7 +2255,16 @@ function TeamsPaddock() {
                 return (
                   <div
                     key={t.team}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Select ${t.team} dossier`}
                     onClick={() => setSelectedTeamCode(t.team)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedTeamCode(t.team);
+                      }
+                    }}
                     style={{
                       flex: "0 0 auto",
                       flexShrink: 0,
@@ -2376,8 +2410,10 @@ function TeamsPaddock() {
               <div
                 style={{
                   background: `linear-gradient(135deg, ${currentColor}28 0%, rgba(18,20,32,0.92) 50%, var(--bg-card) 100%)`,
-                  border: `1px solid ${currentColor}66`,
                   borderTop: `4px solid ${currentColor}`,
+                  borderRight: `1px solid ${currentColor}66`,
+                  borderBottom: `1px solid ${currentColor}66`,
+                  borderLeft: `1px solid ${currentColor}66`,
                   borderRadius: "16px",
                   padding: "24px 28px",
                   position: "relative",
@@ -2403,7 +2439,7 @@ function TeamsPaddock() {
                   #{String(currentRank).padStart(2, "0")}
                 </div>
 
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 320px", gap: "24px", alignItems: "center", position: "relative", zIndex: 1 }}>
+                <div className="paddock-hero-grid" style={{ display: "grid", gridTemplateColumns: "1fr 320px", gap: "24px", alignItems: "center", position: "relative", zIndex: 1 }}>
                   <div>
                     {/* Top Ribbons & Badges */}
                     <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "10px", flexWrap: "wrap" }}>
@@ -2583,7 +2619,7 @@ function TeamsPaddock() {
               </div>
 
               {/* ── 6-Matrix Technical Telemetry Grid ── */}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "14px" }}>
+              <div className="paddock-specs-grid" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "14px" }}>
                 {[
                   {
                     title: "POWER UNIT & ARCHITECTURE",
@@ -2632,7 +2668,9 @@ function TeamsPaddock() {
                     key={spec.title}
                     style={{
                       background: "rgba(18, 20, 32, 0.75)",
-                      border: "1px solid rgba(255,255,255,0.08)",
+                      borderTop: "1px solid rgba(255,255,255,0.08)",
+                      borderRight: "1px solid rgba(255,255,255,0.08)",
+                      borderBottom: "1px solid rgba(255,255,255,0.08)",
                       borderLeft: `3px solid ${spec.color}`,
                       borderRadius: "10px",
                       padding: "14px 16px",
@@ -2736,7 +2774,7 @@ function TeamsPaddock() {
                     </div>
                   </div>
                 ) : (
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px" }}>
+                  <div className="paddock-driver-duo-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px" }}>
                     {teamDrivers.map((driver) => {
                       const driverPhoto = driver.photo_url || getDriverPhoto(driver.code);
                       const profile = DRIVER_PROFILES_2026[driver.code] || {};
@@ -3053,9 +3091,12 @@ function TeamsPaddock() {
                 return (
                   <div
                     key={perf.team}
+                    className="paddock-ratings-card"
                     style={{
                       background: "linear-gradient(135deg, rgba(16,19,32,0.96) 0%, rgba(10,12,20,0.98) 100%)",
-                      border: "1px solid rgba(255,255,255,0.08)",
+                      borderTop: "1px solid rgba(255,255,255,0.08)",
+                      borderRight: "1px solid rgba(255,255,255,0.08)",
+                      borderBottom: "1px solid rgba(255,255,255,0.08)",
                       borderLeft: `5px solid ${color}`,
                       borderRadius: "12px",
                       padding: "20px 24px",

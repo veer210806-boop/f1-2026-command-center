@@ -23,6 +23,7 @@ export const CIRCUIT_GEO_COORDS = {
   canada:         { lat: 45.5000,  lon: -73.5228, openF1Match: ["Montreal", "Canada"] },
   spain:          { lat: 41.5700,  lon: 2.2611,   openF1Match: ["Catalunya", "Barcelona", "Spain"] },
   austria:        { lat: 47.2197,  lon: 14.7647,  openF1Match: ["Spielberg", "Austria"] },
+  silverstone:    { lat: 52.0786,  lon: -1.0169,  openF1Match: ["Silverstone", "Great Britain"] },
   great_britain:  { lat: 52.0786,  lon: -1.0169,  openF1Match: ["Silverstone"] },
   belgium:        { lat: 50.4372,  lon: 5.9714,   openF1Match: ["Spa-Francorchamps", "Belgium"] },
   hungary:        { lat: 47.5789,  lon: 19.2486,  openF1Match: ["Hungaroring", "Budapest"] },
@@ -30,6 +31,7 @@ export const CIRCUIT_GEO_COORDS = {
   monza:          { lat: 45.6156,  lon: 9.2811,   openF1Match: ["Monza", "Italy"] },
   azerbaijan:     { lat: 40.3725,  lon: 49.8533,  openF1Match: ["Baku", "Azerbaijan"] },
   singapore:      { lat: 1.2914,   lon: 103.8640, openF1Match: ["Singapore", "Marina Bay"] },
+  austin:         { lat: 30.1328,  lon: -97.6411, openF1Match: ["Austin", "Circuit of the Americas"] },
   united_states:  { lat: 30.1328,  lon: -97.6411, openF1Match: ["Austin"] },
   mexico:         { lat: 19.4042,  lon: -99.0907, openF1Match: ["Mexico City"] },
   brazil:         { lat: -23.7036, lon: -46.6997, openF1Match: ["Interlagos", "Brazil"] },
@@ -288,7 +290,7 @@ export async function fetchOpenF1RaceReplay(circuitId = "australia", year = 2024
 /**
  * Fetches real teammate lap telemetry traces (Speed, Throttle, Brake, Gear, DRS) from OpenF1.
  */
-export async function fetchOpenF1TeammateTelemetry(circuitId = "australia", d1Code = "VER", d2Code = "HAD", year = 2024) {
+export async function fetchOpenF1TeammateTelemetry(circuitId = "australia", d1Code = "VER", d2Code = "HAD", year = 2024, maxTrackLengthM = 5200) {
   const session = await findOpenF1RaceSession(circuitId, year);
   if (!session?.session_key) throw new Error("Session not found");
 
@@ -298,9 +300,9 @@ export async function fetchOpenF1TeammateTelemetry(circuitId = "australia", d1Co
 
   const findNum = (code, fallbackIdx) => {
     const match = allDrivers.find((d) => String(d.name_acronym).toUpperCase() === String(code).toUpperCase());
-    if (match) return { num: match.driver_number, code: match.name_acronym };
+    if (match) return { num: match.driver_number, code: match.name_acronym, matched: true };
     const alt = allDrivers[fallbackIdx] || allDrivers[0];
-    return { num: alt?.driver_number || 1, code: alt?.name_acronym || code };
+    return { num: alt?.driver_number || 1, code: alt?.name_acronym || code, matched: false };
   };
 
   const d1Info = findNum(d1Code, 0);
@@ -335,9 +337,9 @@ export async function fetchOpenF1TeammateTelemetry(circuitId = "australia", d1Co
     throw new Error("Empty telemetry samples from OpenF1");
   }
 
-  // Downsample both laps uniformly into 40 synchronized points across lap progress [0..1]
+  // Downsample both laps uniformly into 40 synchronized points across actual circuit length
   const TARGET_POINTS = 40;
-  const estTrackLenM = 5200;
+  const estTrackLenM = Number(maxTrackLengthM) > 1000 ? Number(maxTrackLengthM) : 5200;
   let cumDelta = 0;
 
   const points = Array.from({ length: TARGET_POINTS }, (_, idx) => {
@@ -373,6 +375,7 @@ export async function fetchOpenF1TeammateTelemetry(circuitId = "australia", d1Co
     sessionName: `${year} ${session.country_name || session.location} GP`,
     d1Code: d1Info.code,
     d2Code: d2Info.code,
+    hasProxyFallback: !d1Info.matched || !d2Info.matched,
     d1LapTime: formatLapTime(t1.lapDuration),
     d2LapTime: formatLapTime(t2.lapDuration),
     points,

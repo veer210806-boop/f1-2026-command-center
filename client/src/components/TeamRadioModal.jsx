@@ -10,6 +10,7 @@ import {
   filterRadioArchive
 } from "../data/teamRadioArchive";
 import { getDriverFaceUrl } from "../data/f1MediaAssets2026";
+import { DRIVER_META } from "../data/raceWeekendGrids2026";
 import { useModalDialog } from "../utils/useModalDialog";
 
 export default function TeamRadioModal({ isOpen, onClose, initialDriver = "ALL" }) {
@@ -319,7 +320,7 @@ export default function TeamRadioModal({ isOpen, onClose, initialDriver = "ALL" 
                 }}
               >
                 <span style={{ fontSize: "0.72rem", color: "var(--text-secondary)", fontFamily: "'Orbitron', monospace" }}>
-                  CAR #{activeRadio.number || "01"}
+                  CAR #{activeRadio.number || DRIVER_META[activeRadio.driver_code]?.num || "01"}
                 </span>
                 <span style={{ color: "rgba(255,255,255,0.3)" }}>·</span>
                 <span style={{ fontSize: "0.72rem", color: "var(--neon-green)", fontFamily: "'Orbitron', monospace", fontWeight: "700" }}>
@@ -327,7 +328,7 @@ export default function TeamRadioModal({ isOpen, onClose, initialDriver = "ALL" 
                 </span>
               </div>
               <span style={{ fontSize: "0.66rem", color: "var(--text-dim)", fontFamily: "'Orbitron', monospace" }}>
-                SESSION TIME: {activeRadio.timestamp || "L34 · 15:47"}
+                SESSION TIME: L{activeRadio.lap || 34} · {activeRadio.time || activeRadio.timestamp || "15:47"}
               </span>
             </div>
           </div>
@@ -426,7 +427,7 @@ export default function TeamRadioModal({ isOpen, onClose, initialDriver = "ALL" 
             overflowY: "auto",
             padding: "20px 24px",
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(360px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 300px), 1fr))",
             gap: "14px",
             background: "rgba(8, 10, 16, 0.6)",
           }}
@@ -451,14 +452,23 @@ export default function TeamRadioModal({ isOpen, onClose, initialDriver = "ALL" 
               return (
                 <div
                   key={r.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Play team radio from ${r.driver_name || r.driver_code} at ${r.grand_prix}`}
                   onClick={() => setActiveRadio(r)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setActiveRadio(r);
+                    }
+                  }}
                   style={{
                     background: isSelected
                       ? "linear-gradient(135deg, rgba(0, 210, 190, 0.12) 0%, rgba(18, 22, 38, 0.95) 100%)"
                       : "linear-gradient(135deg, rgba(255,255,255,0.03) 0%, rgba(14, 16, 26, 0.9) 100%)",
-                    border: isSelected
-                      ? "1px solid var(--neon-cyan)"
-                      : "1px solid rgba(255,255,255,0.08)",
+                    borderTop: isSelected ? "1px solid var(--neon-cyan)" : "1px solid rgba(255,255,255,0.08)",
+                    borderRight: isSelected ? "1px solid var(--neon-cyan)" : "1px solid rgba(255,255,255,0.08)",
+                    borderBottom: isSelected ? "1px solid var(--neon-cyan)" : "1px solid rgba(255,255,255,0.08)",
                     borderLeft: `4px solid ${r.team_color || "var(--neon-cyan)"}`,
                     borderRadius: "8px",
                     padding: "14px 16px",
@@ -554,7 +564,7 @@ export default function TeamRadioModal({ isOpen, onClose, initialDriver = "ALL" 
                           color: "var(--text-secondary)",
                         }}
                       >
-                        LAP {r.lap} · {r.timestamp}
+                        LAP {r.lap} · {r.time || r.timestamp || "15:40"}
                       </span>
                     </div>
                   </div>

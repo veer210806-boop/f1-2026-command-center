@@ -46,8 +46,8 @@ export const RACE_CARD_IMAGES = {
   abu_dhabi:            "https://media.formula1.com/image/upload/c_lfill,w_720/q_auto/v1740000001/fom-website/static-assets/2026/races/card/abu-dhabi.webp",
 };
 
-// 2026 Sprint Weekend rounds (6 confirmed sprint events)
-export const SPRINT_ROUNDS_2026 = [2, 6, 10, 19, 21, 23]; // China, Miami, Austria, Austin, Brazil, Qatar
+// 2026 Sprint Weekend rounds (6 official sprint events: China, Miami, Canada, Silverstone, Netherlands, Singapore)
+export const SPRINT_ROUNDS_2026 = [2, 6, 7, 11, 14, 18];
 
 export function isSprintWeekend(round) {
   return SPRINT_ROUNDS_2026.includes(Number(round));
